@@ -30,7 +30,8 @@
     "verify:universe": "tsx tools/verify-universe.mts",
     "verify:calendar": "tsx tools/verify-calendar.mts",
     "bench": "tsx tools/bench.mts",
-    "verify:free-feeds": "tsx tools/verify-free-feeds.mts"
+    "verify:free-feeds": "tsx tools/verify-free-feeds.mts",
+    "verify:ths": "tsx tools/verify-ths.mts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

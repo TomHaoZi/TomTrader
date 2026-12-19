@@ -1,72 +1,33 @@
 
  RUN  v5.1.0 /Users/a1/Documents/商业项目库/TomTrader
 
- ✓ tests/unit/desktop-backup.test.ts (4 tests) 26ms
-(node:13762) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19103) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:13757) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19101) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:13755) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19107) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:13760) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19104) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
- ✓ tests/unit/live-client.test.ts (8 tests) 42ms
- ✓ tests/unit/db-isolation.test.ts (1 test) 95ms
-(node:13759) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19116) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
- ✓ tests/unit/cache.test.ts (11 tests) 61ms
- ✓ tests/unit/marketstatus.test.ts (17 tests) 30ms
- ✓ tests/unit/tencent-history.test.ts (3 tests) 32ms
- ✓ tests/unit/session-refresh.test.ts (5 tests) 33ms
-(node:13767) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19119) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
- ✓ tests/unit/desktop.test.ts (5 tests) 23ms
- ✓ tests/unit/detail-resilience.test.ts (2 tests) 25ms
-(node:13771) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19122) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:13769) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19123) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
- ✓ tests/unit/format.test.ts (17 tests) 24ms
- ✓ tests/unit/regressions.test.ts (9 tests) 19ms
- ✓ tests/unit/parsers.test.ts (8 tests) 19ms
- ✓ tests/unit/desktop-security.test.ts (8 tests) 17ms
- ✓ tests/unit/eastmoney-history.test.ts (2 tests) 16ms
- ✓ tests/integration/api.test.ts (29 tests) 368ms
-(node:13774) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19124) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:13775) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19127) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
- ✓ tests/unit/provider-isolation.test.ts (1 test) 17ms
- ✓ tests/unit/free-feeds.test.ts (5 tests) 15ms
- ✓ tests/unit/userdata.test.ts (12 tests) 15ms
- ✓ tests/unit/vendorsymbols.test.ts (8 tests) 3ms
- ✓ tests/integration/providers.test.ts (14 tests | 12 skipped) 4ms
- ✓ tests/unit/treemap.test.ts (10 tests) 4ms
- ✓ tests/unit/finnhub-protocol.test.ts (4 tests) 4ms
- ✓ tests/unit/hithink.test.ts (7 tests) 7ms
- ✓ tests/unit/userdata-client.test.ts (8 tests) 6ms
-(node:13783) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19129) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
- ✓ tests/unit/alerts.test.ts (9 tests) 3ms
- ✓ tests/unit/freshness.test.ts (11 tests) 3ms
- ✓ tests/unit/fx-direction.test.ts (1 test) 2ms
- ✓ tests/unit/paper.test.ts (10 tests) 436ms
-   ✓ Tom Account paper trading (10)
-     ✓ fills a market buy at the supplied real quote and records the fill source 421ms
- ✓ tests/unit/http.test.ts (13 tests) 2372ms
-   ✓ outbound http (10)
-     ✓ retries a 5xx and succeeds when the origin recovers 909ms
-     ✓ aborts at its own deadline 409ms
-   ✓ free-feed request scheduling regressions (3)
-     ✓ drains multiple queued histories without waiters blocking one another 1007ms
- ✓ tests/integration/realtime.test.ts (6 tests) 6426ms
-   ✓ stream hub (6)
-     ✓ attaches a client, subscribes ids and pushes only changes 6110ms
-     ✓ replays an unchanged cached snapshot to a second tab and immediately after resume 308ms
+(node:19136) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
 
- Test Files  30 passed (30)
-      Tests  236 passed | 12 skipped (248)
-   Start at  17:42:47
-   Duration  6.80s (tests 83%, transform 11%, import 5%, worker 1%)
+ Test Files  32 passed (32)
+      Tests  246 passed | 12 skipped (258)
+   Start at  18:34:48
+   Duration  6.67s (tests 87%, import 6%, transform 6%, worker 1%)
 
-JSON report written to /Users/a1/Documents/商业项目库/TomTrader/docs/evidence/vitest.json

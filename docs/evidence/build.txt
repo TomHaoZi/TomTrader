@@ -3,37 +3,37 @@
 > next build
 
 ▲ Next.js 16.4.5 (Turbopack)
-- Environments: .env.local
-✓ Running next.config.ts took 87ms
+- Environments: .env.local, .env
+✓ Running next.config.ts took 68ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 1007ms
+✓ Compiled successfully in 715ms
   Running TypeScript ...
-  Finished TypeScript in 1159ms ...
+  Finished TypeScript in 1035ms ...
   Collecting page data using 9 workers ...
-(node:14280) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19265) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14279) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19264) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14277) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19263) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14281) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19261) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14275) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19260) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14276) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19262) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14274) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19267) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14278) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19266) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:14273) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:19259) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
   Generating static pages using 9 workers (0/15) ...
   Generating static pages using 9 workers (3/15) 
   Generating static pages using 9 workers (7/15) 
   Generating static pages using 9 workers (11/15) 
-✓ Generating static pages using 9 workers (15/15) in 177ms
+✓ Generating static pages using 9 workers (15/15) in 160ms
   Finalizing page optimization ...
 
 Route (app)

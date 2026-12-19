@@ -192,7 +192,7 @@ export const QualityBadge = memo(function QualityBadge({
         className,
       )}
     >
-      {snapshot?.quote ? <span className="normal-case tracking-normal">{({ eastmoney: locale === 'zh' ? '东财' : 'Eastmoney', tencent: locale === 'zh' ? '腾讯' : 'Tencent', yahoo: 'Yahoo', finnhub: 'Finnhub', hithink: locale === 'zh' ? '同花顺' : 'Hithink', demo: 'Demo', 'fx-open.er-api': 'FX' } as Record<string, string>)[snapshot.quote.provider] ?? snapshot.quote.provider} · </span> : null}
+      {snapshot?.quote ? <span className="normal-case tracking-normal">{({ eastmoney: locale === 'zh' ? '东财' : 'Eastmoney', tencent: locale === 'zh' ? '腾讯' : 'Tencent', yahoo: 'Yahoo', finnhub: 'Finnhub', hithink: locale === 'zh' ? '同花顺 API' : 'Hithink API', ths: locale === 'zh' ? '同花顺' : 'Hithink', demo: 'Demo', 'fx-open.er-api': 'FX' } as Record<string, string>)[snapshot.quote.provider] ?? snapshot.quote.provider} · </span> : null}
       {quality === 'delayed' && snapshot?.quote?.tier === 'unverified' ? (locale === 'zh' ? '延迟未核实' : 'Delay unverified') : qualityLabel(locale, quality)}
     </span>
   );

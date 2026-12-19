@@ -77,6 +77,10 @@ const POLICIES: Record<string, HostPolicy> = {
   'finnhub.io': { maxConcurrent: 1, minIntervalMs: 2_100, penaltyBaseMs: 60_000, penaltyCapMs: 60_000 },
   // 同花顺金融数据: per-account second/day quotas; stay serial and back off on 429.
   'fuyao.aicubes.cn': { maxConcurrent: 1, minIntervalMs: 500, penaltyBaseMs: 30_000, penaltyCapMs: 120_000 },
+  // 同花顺 keyless public quote/line endpoints (no key, no cookies). One
+  // request per symbol, so we stay strictly serial and slow — no token
+  // generation, and a 403/429 puts the host in a long cooldown.
+  'd.10jqka.com.cn': { maxConcurrent: 1, minIntervalMs: 800, penaltyBaseMs: 60_000, penaltyCapMs: 180_000 },
   default: { maxConcurrent: 2, minIntervalMs: 200, penaltyBaseMs: 3_000, penaltyCapMs: 12_000 },
 };
 

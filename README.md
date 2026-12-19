@@ -47,9 +47,10 @@ Default configuration on the author's machine is a **free, keyless, local-person
 |---|---|---|
 | Primary | Eastmoney （东方财富） public endpoints | A-share / HK / US / index quotes & history |
 | Fill-in | Tencent （腾讯） public endpoints | Quotes Eastmoney misses |
+| Failover (CN) | 同花顺 public web endpoints (`ths`, keyless) | Keyless 同花顺 quotes + daily/weekly/monthly history for A-shares, CN ETFs and main CN indices — no key, no account |
 | Fallback | Yahoo Finance public endpoints | Backup only (rate-limited easily; auto-pauses after HTTP 429) |
 | Optional | [Finnhub](docs/MARKET_DATA_PROVIDERS.md) | Official US quote adapter when `FINNHUB_API_KEY` is set |
-| Optional | [同花顺金融数据 (Hithink Financial-API)](docs/MARKET_DATA_PROVIDERS.md#同花顺金融数据-hithink-financial-api--official-keyed-added-2026-12-19) | Official A-share stock/index quotes, daily history and ticker search when `HITHINK_FINANCE_API_KEY` is set (no key configured in this build) |
+| Optional | [同花顺金融数据 (Hithink Financial-API)](docs/MARKET_DATA_PROVIDERS.md#同花顺金融数据-hithink-financial-api--official-keyed-added-2026-12-19) | Official keyed A-share API (quotes, daily history, search) when `HITHINK_FINANCE_API_KEY` is set — not required for the keyless 同花顺 source above |
 | FX | ExchangeRate-API Open Access | Daily reference rates, source & time shown in-app |
 | News | Federal Reserve RSS + provider news | Official policy news and headlines |
 | Demo | Built-in synthetic generator | Offline demo mode only, permanently bannered |
@@ -85,9 +86,10 @@ Requires **Node.js 22.13+** and npm.
 
 ```sh
 npm ci
-cp .env.example .env.local
 npm run dev          # http://localhost:3100
 ```
+
+No API key, account or configuration step is needed: the committed `.env` turns on the free keyless public feeds (Eastmoney, Tencent, 同花顺 public quotes, Yahoo, FX) for local personal use. `.env.local` (gitignored) and real environment variables override it; set `TOMTRADER_PUBLIC_FEEDS=0` to turn the keyless adapters off. `cp .env.example .env.local` is optional — it shows every switch, including the optional official API keys.
 
 Production:
 
@@ -96,13 +98,7 @@ npm run build
 npm start
 ```
 
-A fresh install ships with public feeds **off**. To enable the free local-personal-use mode described above, set in `.env.local`:
-
-```dotenv
-TOMTRADER_DATA_MODE=personal
-TOMTRADER_PUBLIC_FEEDS=1
-TOMTRADER_DEMO=0
-```
+The desktop app asks for the same public-feed consent once on first launch and needs no key either. Keyless feeds are for local personal research only — this is not permission for public hosting or data redistribution.
 
 Fully offline demo (synthetic data, permanent banner, separate `data/demo.db`):
 
@@ -117,7 +113,7 @@ All configuration is server-side environment (never `NEXT_PUBLIC_` for credentia
 | Variable | Meaning |
 |---|---|
 | `TOMTRADER_DATA_MODE` | Labels local personal mode; public adapters additionally require `TOMTRADER_PUBLIC_FEEDS=1` |
-| `TOMTRADER_PUBLIC_FEEDS` | `1` turns the public feeds on |
+| `TOMTRADER_PUBLIC_FEEDS` | `1` turns the keyless public feeds on (default via committed `.env`); `0` disables them so only official keyed sources (if any) are contacted |
 | `TOMTRADER_DEMO` | `1` forces synthetic demo mode with its own database |
 | `FINNHUB_API_KEY` | Optional official US-data adapter key (not required) |
 | `FINNHUB_FEED_TIER` | Latency entitlement label for Finnhub; default `unverified` |
@@ -148,9 +144,10 @@ npm run test:e2e      # playwright, against an isolated demo server on port 3101
 npm run bench
 npm run verify:calendar
 npm run verify:free-feeds   # live keyless-feed re-check, in-memory DB, writes docs/evidence/free-feeds.json
+npm run verify:ths          # live keyless 同花顺 (d.10jqka.com.cn) check vs Eastmoney → docs/evidence/ths-keyless.json
 ```
 
-Verification snapshot at this commit (run from a clean copy): typecheck clean, **219 tests passed / 12 skipped** (the skips are the opt-in live-network checks), production build clean. The current local repair also passed 50 browser cases, independently installed native smoke, and real CN/HK/US chart/restart/automatic-refresh checks; see [the 2026-11-11 handoff](docs/REPAIR_HANDOFF_2026-11-11.md). The project's own acceptance history, performance numbers and raw run evidence are preserved under [docs/](docs/) — see [TEST_REPORT.md](docs/TEST_REPORT.md), [PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), [VISUAL_ACCEPTANCE.md](docs/VISUAL_ACCEPTANCE.md) and [docs/evidence/](docs/evidence/).
+Verification snapshot at this commit: typecheck clean, **246 tests passed / 12 skipped** (the skips are the opt-in live-network checks), lint clean, production build clean, 55 Playwright journeys passed. The current local repair also passed 50 browser cases, independently installed native smoke, and real CN/HK/US chart/restart/automatic-refresh checks; see [the 2026-11-11 handoff](docs/REPAIR_HANDOFF_2026-11-11.md). The project's own acceptance history, performance numbers and raw run evidence are preserved under [docs/](docs/) — see [TEST_REPORT.md](docs/TEST_REPORT.md), [PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), [VISUAL_ACCEPTANCE.md](docs/VISUAL_ACCEPTANCE.md) and [docs/evidence/](docs/evidence/).
 
 ## Project layout
 

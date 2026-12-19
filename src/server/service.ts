@@ -45,6 +45,7 @@ import { getFxRates } from './providers/fx';
 import { getMarketWire,getPolicyNews } from './providers/news';
 import { RANGE_PLAN,symbolFor,type MarketDataProvider } from './providers/provider';
 import { tencent,tencentCode } from './providers/tencent';
+import { ths,thsCode } from './providers/ths';
 import { yahoo } from './providers/yahoo';
 import type {
 BarInterval,
@@ -80,6 +81,7 @@ const PROVIDERS: Partial<Record<ProviderId, MarketDataProvider>> = {
   yahoo,
   eastmoney,
   tencent,
+  ths,
   demo,
 };
 
@@ -102,8 +104,11 @@ export function route(instrument: Instrument): ProviderId[] {
   if (!publicFeedsEnabled()) return official;
   const hasEast = Boolean(symbolFor(instrument, 'eastmoney'));
   const hasTencent = Boolean(tencentCode(instrument));
+  const hasThs = Boolean(thsCode(instrument));
   // Personal mode: use the batched source verified on this host before per-symbol Yahoo reads.
-  return compactOrder([...official, hasEast ? 'eastmoney' : null, hasTencent ? 'tencent' : null, 'yahoo']);
+  // 同花顺 public quotes are one request per symbol, so they sit after the
+  // batched Eastmoney/Tencent feeds as a free, keyless failover.
+  return compactOrder([...official, hasEast ? 'eastmoney' : null, hasTencent ? 'tencent' : null, hasThs ? 'ths' : null, 'yahoo']);
 }
 
 /** De-duplicated provider order, dropping feeds that have no symbol for this instrument. */
@@ -217,7 +222,7 @@ export function providerHealth(): SourceHealth[] {
     const enabled = id === 'demo' ? DEMO_MODE : id === 'finnhub' ? Boolean(process.env.FINNHUB_API_KEY) : id === 'hithink' ? Boolean(hithinkApiKey()) : publicFeedsEnabled();
     const p = PROVIDERS[id]!;
     const queue = Object.entries(host)
-      .filter(([k]) => k.includes('yahoo') && id === 'yahoo' ? true : k.includes('eastmoney') && id === 'eastmoney' ? true : k.includes('fuyao.aicubes.cn') && id === 'hithink')
+      .filter(([k]) => k.includes('yahoo') && id === 'yahoo' ? true : k.includes('eastmoney') && id === 'eastmoney' ? true : k.includes('fuyao.aicubes.cn') && id === 'hithink' ? true : k.includes('d.10jqka.com.cn') && id === 'ths')
       .reduce((n, [, v]) => n + v.running + v.queued, 0);
     return {
       provider: id,
@@ -236,6 +241,8 @@ export function providerHealth(): SourceHealth[] {
             ? 'Public web endpoints for China A-shares and Hong Kong. Volume normalised from 手 to shares.'
             : id === 'tencent'
           ? 'Public quote endpoint used as failover. It does not supply volume (units are not documented per market), so volume shows as “—” when Tencent is the only responder.'
+          : id === 'ths'
+          ? '同花顺 keyless public web endpoints (d.10jqka.com.cn), no key or account needed. A-share stocks/ETFs and main CN indices: quotes, daily/weekly/monthly history; paced serially as failover after the primary quote feeds.'
           : 'Synthetic data. Nothing shown from this provider is real market data.',
     };
   });
@@ -434,6 +441,7 @@ function canServe(instrument: Instrument, providerId: ProviderId): boolean {
   if (providerId === 'finnhub') return instrument.market === 'US' && ['equity', 'etf'].includes(instrument.assetType);
   if (providerId === 'hithink') return Boolean(hithinkCode(instrument));
   if (providerId === 'tencent') return Boolean(tencentCode(instrument));
+  if (providerId === 'ths') return Boolean(thsCode(instrument));
   return Boolean(symbolFor(instrument, providerId));
 }
 
@@ -501,7 +509,7 @@ export async function refreshQuotes(ids: string[], opts: { interactive?: boolean
     // Looping one request per symbol turned a throttled primary into 30
     // sequential calls, which is how a heatmap panel could take 20 seconds.
     const outstanding = dedupeInstruments(leftovers).filter((i) => !quotes.has(i.id));
-    for (const providerId of ['eastmoney', 'tencent', 'yahoo'] as ProviderId[]) {
+    for (const providerId of ['eastmoney', 'tencent', 'ths', 'yahoo'] as ProviderId[]) {
       const pending = outstanding.filter((i) => !quotes.has(i.id) && route(i).includes(providerId) && route(i)[0] !== providerId && canServe(i, providerId));
       if (!pending.length) continue;
       const provider = PROVIDERS[providerId];
@@ -562,7 +570,7 @@ function quoteCacheIsFresh(entry: { value: Quote; storedAt: number; expiresAt: n
 
 function quoteTtl(q: Quote, open: boolean): number {
   if (!open) return TTL.quoteClosed;
-  if (q.provider === 'eastmoney' || q.provider === 'hithink') return TTL.quoteOpenCn;
+  if (q.provider === 'eastmoney' || q.provider === 'hithink' || q.provider === 'ths') return TTL.quoteOpenCn;
   return TTL.quoteOpen;
 }
 

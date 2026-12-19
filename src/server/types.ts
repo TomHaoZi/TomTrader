@@ -240,7 +240,7 @@ export interface ExchangeInfo {
 
 /* --------------------------------------------------------------------- misc */
 
-export type ProviderId = 'finnhub' | 'hithink' | 'yahoo' | 'eastmoney' | 'tencent' | 'fx-open.er-api' | 'calendar' | 'demo';
+export type ProviderId = 'finnhub' | 'hithink' | 'yahoo' | 'eastmoney' | 'tencent' | 'ths' | 'fx-open.er-api' | 'calendar' | 'demo';
 
 /**
  * A capability answer is always explicit. `unsupported` is a first-class result

@@ -41,7 +41,7 @@ Every fill records the real quote that priced it: provider, venue timestamp, rec
 
 ## Providers in `GET /status`
 
-`configuration` now also reports `hithinkConfigured` (boolean only — never the key) next to `finnhubConfigured` and `publicFeedsEnabled`. The `providers` array includes `hithink` with its tier (`unverified` unless `HITHINK_FEED_TIER` is set) and a "not configured" error until `HITHINK_FINANCE_API_KEY` is present.
+`configuration` now also reports `hithinkConfigured` (boolean only — never the key) next to `finnhubConfigured` and `publicFeedsEnabled`. The `providers` array includes `hithink` with its tier (`unverified` unless `HITHINK_FEED_TIER` is set) and a "not configured" error until `HITHINK_FINANCE_API_KEY` is present. It also includes `ths` — the keyless 同花顺 public web source, which needs no key and is enabled whenever `publicFeedsEnabled` is true (default via the committed `.env`); quotes from it carry `provider: "ths"` and tier `unverified`.
 
 Browser user-data mutations reject a foreign Origin. This is local anti-cross-origin protection, not an authentication system.
 

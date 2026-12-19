@@ -1,4 +1,25 @@
-# Market data providers — checked 2026-11-08 (Hithink section added 2026-12-19)
+# Market data providers — checked 2026-11-08 (Hithink sections added 2026-12-19)
+
+## 同花顺 keyless public web source (`ths`) — free, no key, added 2026-12-19
+
+The official Hithink Financial-API above has **no anonymous tier**: every key is issued to an account at fuyao.aicubes.cn (or via the CLI's 同花顺 APP OAuth scan), so it cannot be "just downloaded and used" without the end user registering. Bundling one key into a public client would leak a credential and is not permitted. Instead, TomTrader reads the same public JSONP resources the 同花顺 stock pages load in a browser (`d.10jqka.com.cn`) — no key, no login, no cookie/`hexin-v` token computation, and no retry around a refusal (`src/server/providers/ths.ts`). It is enabled by the same `TOMTRADER_PUBLIC_FEEDS=1` switch as Eastmoney/Tencent/Yahoo, which is now on by default for local personal use.
+
+Live contract (verified 2026-12-19, no key/cookies, plain GET with `Referer: https://stockpage.10jqka.com.cn/`):
+
+| Capability | Endpoint | Notes |
+|---|---|---|
+| Quotes | `GET /v6/realhead/{code}/last.js` | JSONP `quotebridge_v6_realhead_{code}_last({items:{…},name,updateTime})`; one request per symbol |
+| Daily history | `GET /v6/line/{code}/01/last{N}.js` | rows `YYYYMMDD,open,high,low,close,volume,…`; 前复权 for securities, raw for indices; volume in shares |
+| Weekly history | `GET /v6/line/{code}/11/last.js` | same row shape; used for 5Y |
+| Monthly history | `GET /v6/line/{code}/21/last.js` | same row shape; used for MAX |
+
+- Codes: `hs_` + six-digit A-share/ETF symbol for CNE (`6…`, ETF `5…`, STAR `688…`) and XSHE (`0…`, `3…`, ETF `1…`); indices use verified mapped codes `hs_1A0001` (SSE Composite), `hs_1B0300` (CSI 300), `hs_1B0688` (STAR 50) and `hs_399001` / `hs_399006` for Shenzhen indices. Anything outside this is refused, not guessed. HK/US codes 404 on this host and stay with the other adapters.
+- Quote fields decoded by cross-checking 600519 and all five CN indices: `6` previous close, `7` open, `8` high, `9` low, `10` last, `13` volume (shares), `19` turnover, `264648` change, `199112` change %, `3475914` total market cap (securities only; never shown for indices), `updateTime` is Beijing time (`Asia/Shanghai`), converted to epoch seconds. Missing values stay null.
+- Measured agreement ([docs/evidence/ths-keyless.json](evidence/ths-keyless.json), `npm run verify:ths`): 8/8 quotes (600519, 300750, 000858 + SSE Composite, CSI 300, STAR 50, SZSE Component, ChiNext) matched Eastmoney exactly (0.0000% price difference, volume difference ≤ 0.0001% from rounding). 600519 history: 1Y daily 242 bars and 1M daily 22 bars matched Eastmoney's 前复权 close to 0.0000%; 5Y weekly 255 bars; MAX monthly 120 bars (very old forward-adjusted monthly rows whose adjusted low ≤ 0 are dropped, never clamped).
+- Routing: for CN instruments the order is official key `hithink` (if configured) → Eastmoney → Tencent → **`ths`** → Yahoo. Because `ths` is one request per symbol, it sits after the batched feeds as a keyless failover and a single `getQuotes` call is capped at 8 symbols (the rest continue to the next provider). History: 1M–1Y daily, 3M–MAX weekly, 1Y–MAX monthly for CN instruments.
+- Host policy: `d.10jqka.com.cn` is strictly serial (1 concurrent, ≥800 ms between request starts, 60 s base penalty, 180 s cap on repeated 403/429). No concurrency tricks, no token generation, no alternate domains.
+- Tier stays `unverified` — the endpoint documents no latency. In Settings it appears as “同花顺行情 (keyless public web endpoints)” with that note; the provider badge reads 同花顺 / Hithink.
+- Same caveat as every keyless source: these are public website endpoints with no availability contract and no verified redistribution right. If they change or refuse requests, the app shows the cached/unavailable state honestly and Eastmoney/Tencent/Yahoo remain the primary keyless stack.
 
 ## 同花顺金融数据 (Hithink Financial-API) — official, keyed, added 2026-12-19
 
@@ -31,9 +52,9 @@ Sources: [Finnhub quote docs](https://finnhub.io/docs/api/quote), [pricing](http
 
 ## Keyless local personal adapters
 
-The user explicitly selected free local personal use on 2026-11-08. This installation enables `TOMTRADER_PUBLIC_FEEDS=1`, `TOMTRADER_DATA_MODE=personal`, `TOMTRADER_DEMO=0` in gitignored `.env.local`. No API key, subscription, Python sidecar or paid service is required. A fresh checkout keeps the switch off until configured.
+The user explicitly selected free local personal use on 2026-11-08. This installation enables `TOMTRADER_PUBLIC_FEEDS=1`, `TOMTRADER_DATA_MODE=personal`, `TOMTRADER_DEMO=0` in gitignored `.env.local`. Since 2026-12-19 the repository also commits a non-secret `.env` with those same values, so a fresh download runs with real free feeds immediately and no key or configuration step; real environment variables and `.env.local` still take precedence, and `TOMTRADER_PUBLIC_FEEDS=0` turns the keyless adapters off. The desktop app asks for the same consent once on first launch (personal mode = keyless public feeds on; demo mode = synthetic; official mode = own key only). No API key, subscription, Python sidecar or paid service is required.
 
-Routing is Eastmoney first for mapped securities/indices, Tencent for quote gaps, then Yahoo as a best-effort fallback. Optional official Finnhub US quotes still take priority when a key exists. Tencent supplies quotes, not history. Yahoo returned HTTP 429 in this test; the adapter backs off for 30 minutes without trying an alternative authentication path. No IP rotation or access-control workaround is implemented. Instrument-specific missing data does not incorrectly disable an otherwise working provider.
+Routing is Eastmoney first for mapped securities/indices, Tencent for quote gaps, the keyless 同花顺 public endpoints (`ths`) as the next CN failover, then Yahoo as a best-effort fallback. Optional official Hithink/Finnhub keys take priority when configured. Tencent supplies quotes, not history. Yahoo returned HTTP 429 in this test; the adapter backs off for 30 minutes without trying an alternative authentication path. No IP rotation or access-control workaround is implemented. Instrument-specific missing data does not incorrectly disable an otherwise working provider.
 
 Actual clean-memory network run: Eastmoney returned 89/98 requested mapped quotes; Tencent returned 79/79 eligible quotes. The service recovered nine missing US securities/ETFs through Tencent. Final coverage: 20 A-shares, 13 HK equities, 32 US equities, six US ETFs, five commodities, 22/26 global indices. All 33 tested Eastmoney historical requests succeeded: four ranges each for 600519/00700/AAPL, plus 21 index month histories. Six FX trading-quote instruments and Russell 2000/VIX/TOPIX/Nifty 50 remain unavailable; daily reference FX is a separate capability. This is a curated universe, not a market-wide completeness claim. [Full results](evidence/free-feeds.json).
 

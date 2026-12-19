@@ -17,3 +17,9 @@ Durable, sanitized resume notes. Nothing here contains credentials.
 ## Open / next
 - Get a 同花顺 API key and set `HITHINK_FINANCE_API_KEY` (+ `HITHINK_FEED_TIER` only if the account documentation states a latency) in `.env.local`, then re-run `verify` tools against live data.
 - No real-money trading exists by design; Tom Account is simulation.
+
+## Zero-key, zero-config follow-up (same day)
+- User asked for a completely free setup where end users provide no key and the app works right after download. The official Hithink API has no anonymous tier, so a keyless **同花顺 public web** adapter (`ths`, `src/server/providers/ths.ts`) was added: `d.10jqka.com.cn` `/v6/realhead/{code}/last.js` and `/v6/line/{code}/{01|11|21}/last[N].js`, gated by `TOMTRADER_PUBLIC_FEEDS`, tier `unverified`, serial ≥800 ms, ≤8 symbols per call, CN instruments only, routed `eastmoney → tencent → ths → yahoo` (keyed `hithink` stays first if configured).
+- Committed non-secret `.env` now ships `TOMTRADER_DATA_MODE=personal`, `TOMTRADER_PUBLIC_FEEDS=1`, `TOMTRADER_DEMO=0` so a fresh download runs with real free feeds and no configuration; `.env.example` matches. `.env.local` and real env override; desktop demo/official modes still pass `0`.
+- Verified live (`npm run verify:ths` → `docs/evidence/ths-keyless.json`): 8/8 quotes matched Eastmoney exactly (0.0000% price diff), 600519 1M/1Y daily closes matched 0.0000%, weekly/monthly history parsed. Unit tests: `tests/unit/ths.test.ts` (8), `tests/unit/ths-routing.test.ts` (2). Vitest 246 passed / 12 skipped; typecheck, lint, build clean; Playwright 55 passed.
+- Still open: official keyed `hithink` adapter is not live-tested (no key); `ths` is an unofficial endpoint and can change or refuse requests.

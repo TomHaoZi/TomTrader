@@ -8,6 +8,7 @@ Re-captured after the visual restyle requested by the user (orange accent, round
 - **Demo captures:** 19 screenshots in `docs/screenshots/demo/` (01–19, adding `18-trade-tom-account.png` and `19-trade-tom-account-dark.png`) produced by the Playwright screenshot spec against the demo-mode production server on 3101.
 - **Automated suite:** 55 Playwright journeys passed (desktop + mobile), including the Tom Account paper-trading journeys (default account, market fill, resting limit + cancel, reset, Buy/Sell entry from the instrument page).
 - No image generation, composites or retouching were used; both servers are isolated from the user's `data/tomtrader.db`.
+- **Addendum (zero-key 同花顺 follow-up, same day):** the screenshots and `real-acceptance.json` above predate the keyless `ths` provider row that was added to Settings/`/api/status` afterwards. That change is text-only in the UI (one additional provider entry, visible only when the public feeds are on) and adds a failover source behind Eastmoney/Tencent; the visual layout is unchanged. The Playwright suite (55 journeys) and the offline/live unit checks were re-run after the change; the real-feed screenshot capture was not re-run.
 
 ## Real keyless personal-feed captures
 
