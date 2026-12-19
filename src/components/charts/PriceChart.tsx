@@ -100,17 +100,17 @@ export function PriceChart({
   const palette = useMemo<Palette>(() => {
     // Same literal design tokens as globals.css; use semantic price convention.
     const dark = resolvedTheme === 'dark';
-    const green = dark ? '#4cb17c' : '#177245';
-    const red = dark ? '#e4695f' : '#b0342c';
+    const green = dark ? '#1ecb7c' : '#0a9d5c';
+    const red = dark ? '#ff4d57' : '#e5373f';
     return {
       up: convention === 'cn' ? red : green,
       down: convention === 'cn' ? green : red,
-      accent: dark ? '#6ea3d6' : '#2f5d8a',
-      grid: dark ? '#1f242a' : '#ededea',
-      border: dark ? '#262b31' : '#e4e4e0',
-      text: dark ? '#828a93' : '#767b80',
-      bg: dark ? '#16191d' : '#ffffff',
-      crosshair: dark ? '#333941' : '#d3d3ce',
+      accent: dark ? '#ff7a1a' : '#ff6a00',
+      grid: dark ? '#1c2026' : '#eff1f5',
+      border: dark ? '#262a32' : '#e6e8ee',
+      text: dark ? '#838b99' : '#7c8394',
+      bg: dark ? '#14161a' : '#ffffff',
+      crosshair: dark ? '#363c47' : '#d4d8e0',
     };
   }, [resolvedTheme, convention]);
 
@@ -281,8 +281,8 @@ export function PriceChart({
               type="button"
               onClick={() => onRange(r)}
               className={cn(
-                'num rounded-[3px] px-1.5 py-[3px] text-[11px] font-medium',
-                r === range ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:bg-surface-alt hover:text-ink',
+                'num rounded-full px-2 py-[3px] text-[11px] font-medium',
+                r === range ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:bg-surface-alt hover:text-ink',
               )}
               aria-current={r === range ? 'true' : undefined}
             >

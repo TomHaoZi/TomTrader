@@ -21,6 +21,7 @@ const tasks = [
   ['/watchlist', '06-watchlist'], ['/heatmap', '07-market-heatmap'], ['/clock', '08-global-market-clock'],
   ['/portfolio', '09-portfolio'], ['/', '10-mobile-overview'],
   ['/stocks/equity%3AUS%3AAAPL', '11-mobile-stock-detail'], ['/settings', '12-settings'],
+  ['/trade', '13-tom-account'],
 ];
 try {
   for (const [route, name] of tasks) {

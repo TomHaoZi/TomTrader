@@ -27,6 +27,22 @@ Local base: `http://localhost:3100/api`. Responses use JSON and no-store. Errors
 
 `GET /alerts` returns definitions and trigger events. `POST /alerts` uses create(instrumentId,condition,cooldownMinutes), update(id,condition,cooldownMinutes), toggle(id,enabled), delete(id). Conditions: price-above, price-below, change-percent-above, change-percent-below with numeric threshold. Percentage conditions refer to daily return. Cooldown 0–1440 minutes. 52-week conditions return an explicit unsupported error until a usable fundamentals feed is connected.
 
+## Tom Account — paper trading
+
+`GET /paper?currency=USD` returns the simulated **Tom Account** summary: account metadata (`simulated: true`, explicit note), per-currency virtual cash wallets (`balance`, `reserved`, `available`), open positions marked at the latest real quotes (`quantity`, `averageCost`, `last`, `marketValue`, `unrealizedPnl`, `realizedPnl`), open orders, the 100 most recent orders, and totals converted to the display currency (USD, CNY, HKD, JPY, EUR, GBP, KRW, TWD, INR, AUD, BRL) with the FX source/timestamp and a `missingFx` list for currencies that could not be converted.
+
+`POST /paper` uses `op`:
+
+- `place` — `{ instrumentId, side: "buy"|"sell", type: "market"|"limit", quantity, limitPrice? }`. Market orders fill at the latest real quote (`no-quote` rejection if none exists). Limit orders fill immediately when the quote already crosses the limit (at the quote price) and otherwise rest, reserving virtual cash (buy) or shares (sell) until cancelled or until a later real quote crosses. No fees, slippage, margin, short selling or automatic FX conversion. Rejections (`insufficient-cash`, `insufficient-position`, `no-quote`, `bad-quantity`, `bad-limit`, `unknown-instrument`) are recorded with status `rejected` and returned as `{ ok: false, code, message, order, summary }` with HTTP 200 so the ticket can show them inline; malformed requests return HTTP 400.
+- `cancel` — `{ id }` cancels an open limit order and releases its reservation.
+- `reset` — restores the starting virtual balances and clears simulated positions and orders for Tom Account only.
+
+Every fill records the real quote that priced it: provider, venue timestamp, receive time and data-quality label (`fillSource`). Browser mutations reject a foreign Origin like the other user-data routes.
+
+## Providers in `GET /status`
+
+`configuration` now also reports `hithinkConfigured` (boolean only — never the key) next to `finnhubConfigured` and `publicFeedsEnabled`. The `providers` array includes `hithink` with its tier (`unverified` unless `HITHINK_FEED_TIER` is set) and a "not configured" error until `HITHINK_FINANCE_API_KEY` is present.
+
 Browser user-data mutations reject a foreign Origin. This is local anti-cross-origin protection, not an authentication system.
 
 ## Stream

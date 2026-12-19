@@ -6,6 +6,8 @@ DetailResponse,
 HeatmapResponse,
 MoversResponse,
 OverviewResponse,
+PaperOrderResult,
+PaperSummary,
 PortfolioSummary,
 QuoteSnapshot,
 SearchResponse,
@@ -112,7 +114,7 @@ export const api = {
       providers: import('../shared/api').SourceHealth[];
       universe: { size: number; featured: number; heatmapPools: { key: string; size: number }[] };
       demoMode: boolean;
-      configuration: { finnhubConfigured: boolean; publicFeedsEnabled: boolean };
+      configuration: { finnhubConfigured: boolean; hithinkConfigured?: boolean; publicFeedsEnabled: boolean };
       hub: { connectedAt: number | null; pollingIntervalMs: number; subscribed: number; lastRefreshAt: number | null; lastErrorAt: number | null; lastError: string | null; clients: number };
       calendarVersion: string;
       dbPath: string;
@@ -134,6 +136,16 @@ export const api = {
     get: (currency: string) => request<PortfolioSummary>(`/api/portfolio?currency=${encodeURIComponent(currency)}`),
     post: (body: Record<string, unknown>) =>
       request<unknown>('/api/portfolio', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+  },
+
+  paper: {
+    get: (currency = 'USD') => request<{ summary: PaperSummary }>(`/api/paper?currency=${encodeURIComponent(currency)}`),
+    post: (body: Record<string, unknown>) =>
+      request<PaperOrderResult & { ok: boolean; code?: string | null; order?: unknown; summary: PaperSummary }>('/api/paper', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),

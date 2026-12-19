@@ -9,8 +9,10 @@ import { Toasts } from '@/components/shell/Toasts';
 import { TopBar } from '@/components/shell/TopBar';
 import { cn } from '@/lib/cn';
 import { useMounted } from '@/lib/hooks';
-import { I18nProvider } from '@/lib/i18n-context';
+import { I18nProvider,useI18n } from '@/lib/i18n-context';
+import type { StringKey } from '@/lib/i18n';
 import { usePrefs } from '@/stores/prefs';
+import { Activity,ArrowLeftRight,Home,ListChecks,Wallet } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useEffect,type ReactNode } from 'react';
 
@@ -76,12 +78,12 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function ChromeSkeleton() {
   return (
-    <header className="flex h-[44px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3" aria-hidden>
-      <div className="h-[16px] w-[104px] rounded bg-surface-inset" />
-      <div className="ml-2 h-[28px] max-w-[440px] flex-1 rounded-[var(--t-radius-sm)] bg-surface-inset" />
+    <header className="flex h-[46px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3" aria-hidden>
+      <div className="h-[24px] w-[112px] rounded-[8px] bg-surface-inset" />
+      <div className="ml-2 h-[32px] max-w-[440px] flex-1 rounded-full bg-surface-inset" />
       <div className="ml-auto flex items-center gap-2">
         <div className="h-[16px] w-[92px] rounded bg-surface-inset" />
-        <div className="h-[28px] w-[28px] rounded bg-surface-inset" />
+        <div className="h-[30px] w-[30px] rounded-full bg-surface-inset" />
       </div>
     </header>
   );
@@ -115,15 +117,16 @@ function RouteSkeleton() {
 }
 
 function MobileTabBar() {
-  const items = [
-    { href: '/', label: 'Overview' },
-    { href: '/markets', label: 'Markets' },
-    { href: '/watchlist', label: 'Watchlist' },
-    { href: '/heatmap', label: 'Heatmap' },
-    { href: '/portfolio', label: 'Portfolio' },
+  // Tiger-style bottom tabs: icon above a short label, orange when active.
+  const items: { href: string; labelKey: StringKey; icon: typeof Home }[] = [
+    { href: '/', labelKey: 'nav.overview', icon: Home },
+    { href: '/markets', labelKey: 'nav.markets', icon: Activity },
+    { href: '/watchlist', labelKey: 'nav.watchlist', icon: ListChecks },
+    { href: '/trade', labelKey: 'nav.trade', icon: ArrowLeftRight },
+    { href: '/portfolio', labelKey: 'nav.portfolio', icon: Wallet },
   ];
   return (
-    <nav data-testid="mobile-tabs" className="flex shrink-0 items-stretch border-t border-line bg-surface md:hidden" aria-label="Primary">
+    <nav data-testid="mobile-tabs" className="flex shrink-0 items-stretch border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary">
       {items.map((item) => (
         <MobileTab key={item.href} {...item} />
       ))}
@@ -131,19 +134,22 @@ function MobileTabBar() {
   );
 }
 
-function MobileTab({ href, label }: { href: string; label: string }) {
+function MobileTab({ href, labelKey, icon: Icon }: { href: string; labelKey: StringKey; icon: typeof Home }) {
   const pathname = usePathname();
+  const { t } = useI18n();
   const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
   return (
     <a
       href={href}
       className={cn(
-        'flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium',
+        'flex flex-1 flex-col items-center justify-center gap-[3px] pb-2 pt-2 text-[10px] font-medium no-underline',
         active ? 'text-accent' : 'text-ink-muted',
       )}
       aria-current={active ? 'page' : undefined}
     >
-      {label}
+      <Icon size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden />
+      <span className={cn(active && 'font-semibold')}>{t(labelKey)}</span>
+      <span aria-hidden className={cn('mt-[1px] h-[3px] w-4 rounded-full', active ? 'bg-accent' : 'bg-transparent')} />
     </a>
   );
 }

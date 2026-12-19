@@ -34,5 +34,18 @@ export function ensureBoot(): void {
 
   // Sparkline pre-warm, in the background. The shared HTTP limiter paces it, so
   // a cold start still answers the first screen immediately from cache.
-  void import('./service').then(({ ensureSparklines }) => ensureSparklines(ALL_INDEX_IDS));
+  void import('./service').then(({ ensureSparklines, onQuotesRefreshed }) => {
+    ensureSparklines(ALL_INDEX_IDS);
+    // Tom Account resting limit orders are re-checked against every batch of
+    // fresh real quotes so they fill as soon as the market crosses the limit.
+    void import('./paper').then(({ evaluateOpenOrders }) => {
+      onQuotesRefreshed(() => {
+        try {
+          evaluateOpenOrders();
+        } catch {
+          /* a paper-order check must never break the quote stream */
+        }
+      });
+    });
+  });
 }

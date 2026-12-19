@@ -177,4 +177,27 @@ test.describe('visual acceptance', () => {
     await page.waitForTimeout(1_400);
     await shot(page, '17-alerts');
   });
+
+  test('18 Tom Account paper trading', async ({ page }) => {
+    await setPref(page, 'Light', 'English');
+    // Seed a simulated position and a resting limit order so every panel has content.
+    await page.request.post('/api/paper', { data: { op: 'reset' } });
+    await page.request.post('/api/paper', { data: { op: 'place', instrumentId: 'equity:US:AAPL', side: 'buy', type: 'market', quantity: 20 } });
+    await page.request.post('/api/paper', { data: { op: 'place', instrumentId: 'equity:US:MSFT', side: 'buy', type: 'limit', quantity: 5, limitPrice: 1 } });
+    await page.goto('/trade');
+    await expect(page.locator('[data-testid="trade-page"]')).toBeVisible({ timeout: 45_000 });
+    await expect(page.locator('[data-position-row]').first()).toBeVisible({ timeout: 45_000 });
+    await page.waitForTimeout(1_600);
+    await shot(page, '18-trade-tom-account');
+  });
+
+  test('19 Tom Account — dark', async ({ page }) => {
+    await setPref(page, 'Dark', 'English');
+    await page.goto('/trade?symbol=equity%3AUS%3AAAPL&side=buy');
+    await expect(page.locator('[data-testid="trade-page"]')).toBeVisible({ timeout: 45_000 });
+    await page.waitForTimeout(1_600);
+    await shot(page, '19-trade-tom-account-dark');
+    await page.request.post('/api/paper', { data: { op: 'reset' } });
+    await setPref(page, 'Light');
+  });
 });

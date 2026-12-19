@@ -21,7 +21,7 @@ export function DemoBanner() {
   useEffect(() => {
     let cancelled = false;
     void api.status().then((r) => {
-      if (!cancelled) { setDemo(Boolean(r.data?.demoMode)); setPersonal(Boolean(r.data?.configuration?.publicFeedsEnabled && !r.data?.demoMode)); setNeedsProvider(Boolean(r.data && !r.data.demoMode && !r.data.configuration?.finnhubConfigured && !r.data.configuration?.publicFeedsEnabled)); }
+      if (!cancelled) { setDemo(Boolean(r.data?.demoMode)); setPersonal(Boolean(r.data?.configuration?.publicFeedsEnabled && !r.data?.demoMode)); setNeedsProvider(Boolean(r.data && !r.data.demoMode && !r.data.configuration?.finnhubConfigured && !r.data.configuration?.hithinkConfigured && !r.data.configuration?.publicFeedsEnabled)); }
     });
     return () => {
       cancelled = true;

@@ -1,4 +1,25 @@
-# Market data providers — checked 2026-11-08
+# Market data providers — checked 2026-11-08 (Hithink section added 2026-12-19)
+
+## 同花顺金融数据 (Hithink Financial-API) — official, keyed, added 2026-12-19
+
+同花顺 open-sourced their official data service at [Hithink-Tech-Org/Financial-API](https://github.com/Hithink-Tech-Org/Financial-API) (created 2026-06-09). TomTrader ships an adapter for its public REST surface (`src/server/providers/hithink.ts`), enabled only when `HITHINK_FINANCE_API_KEY` is set in the server environment. Keys are created at <https://fuyao.aicubes.cn/admin/>; **no key was configured on this machine, so the adapter is wired, unit-tested with fixtures, and listed as "not configured" in Settings — it has not been exercised against a live key.**
+
+Contract implemented (per the repository's `docs/api/` as read on 2026-12-19):
+
+| Capability | Endpoint | Notes |
+|---|---|---|
+| A-share snapshot quotes | `GET /api/a-share/prices/snapshot?thscodes=600519.SH,...` | batch by thscode, stocks only |
+| A-share index snapshot quotes | `GET /api/a-share-index/prices/snapshot?thscodes=000001.SH,...` | SSE/SZSE/THS indices |
+| A-share daily history | `GET /api/a-share/prices/historical` (`interval=1d`, `adjust=forward`) | requested for 1M–1Y ranges; 5Y/MAX/intraday fail over to another source |
+| A-share index daily history | `GET /api/a-share-index/prices/historical` | indices have no adjustment |
+| Ticker search | `GET /api/meta/tickers/search?q=...&asset_type=a-share,a-share-index` | used in the ⌘K palette when a key exists |
+
+- Auth: `X-api-key` header. Success requires HTTP 200 **and** envelope `code == 0`. Millisecond vendor timestamps are converted to epoch seconds; percent fields are already percentages; volume is in shares; null prices are dropped, never zero-filled.
+- Business errors are mapped from the documented table: `2001/2003` → `no-key`, `2004/3004/1xxx` → `unsupported`, `3001/3002` → `not-found`, `4001` (HTTP 429) → `rate-limited` (with a long back-off when the message is `daily_limited`), `5xxx` → retryable `network`.
+- **Coverage limits are the vendor's public scope**: minute bars, tick, Level-2, Hong Kong and US quotes, macro data and news article bodies are outside the public REST API. The adapter refuses those requests with `unsupported` instead of substituting another endpoint under the same label. ETFs (fund domain) are not routed to this adapter.
+- Latency is **not documented** in the public contract; the tier stays `unverified` unless the operator sets `HITHINK_FEED_TIER` to the tier their account documentation actually promises. The vendor's own data timestamp is used as the exchange timestamp, so the freshness classifier still measures real lag; the adapter never claims real-time.
+- Host policy: `fuyao.aicubes.cn` is serialized (1 concurrent, ≥500 ms between starts) with 30 s base penalty and a 120 s cap on repeated 429s; the vendor asks callers to lower concurrency and back off on rate limits.
+- Routing: when configured, Hithink is the first-choice provider for CN equities and CN indices (official data), ahead of Eastmoney/Tencent/Yahoo failover. Without a key it is skipped entirely.
 
 ## Connected implementation
 

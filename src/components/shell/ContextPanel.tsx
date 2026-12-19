@@ -118,8 +118,8 @@ function PanelWatchlist({
             type="button"
             onClick={() => setActive(g.id)}
             className={cn(
-              'rounded-[3px] border px-1.5 py-[2px] text-[11px]',
-              g.id === activeGroupId ? 'border-accent/40 bg-accent-soft text-accent' : 'border-line text-ink-muted hover:text-ink',
+              'rounded-full border px-2.5 py-[3px] text-[11px] font-medium',
+              g.id === activeGroupId ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink',
             )}
           >
             {g.name}
@@ -132,17 +132,17 @@ function PanelWatchlist({
           const snap = snapshots[id];
           if (!snap) return null;
           return (
-            <Link key={id} prefetch={false} href={stockHref(snap.instrument)} className="block border-b border-line-faint px-2.5 py-1.5 no-underline hover:bg-surface-alt">
+            <Link key={id} prefetch={false} href={stockHref(snap.instrument)} className="block border-b border-line-faint px-3 py-2 no-underline hover:bg-surface-alt">
               <div className="flex min-w-0 items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate text-[12px] font-medium text-ink">{displayName(snap.instrument, locale)}</span>
-                <span className="num shrink-0 text-[12px] text-ink">{snap.quote ? PriceTextValue(snap) : '—'}</span>
+                <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">{displayName(snap.instrument, locale)}</span>
+                <span className="num shrink-0 text-[12.5px] font-semibold text-ink">{snap.quote ? PriceTextValue(snap) : '—'}</span>
               </div>
               <div className="flex min-w-0 items-center justify-between gap-2">
-                <span className="num min-w-0 truncate text-[10px] uppercase text-ink-faint">{snap.instrument.displaySymbol}</span>
+                <span className="num min-w-0 truncate text-[10.5px] uppercase text-ink-faint">{snap.instrument.displaySymbol}</span>
                 <div className="flex items-center gap-2">
-                  <Sparkline values={snap.sparkline ?? null} direction={directionOf(snap.quote)} width={44} height={13} />
-                  <span className="w-[58px] text-right">
-                    <ChangeText snapshot={snap} size="xs" showGlyph={false} />
+                  <Sparkline values={snap.sparkline ?? null} direction={directionOf(snap.quote)} width={44} height={15} />
+                  <span className="flex w-[64px] justify-end">
+                    {snap.quote ? <ChangeText snapshot={snap} variant="pill" size="xs" /> : <span className="text-[11px] text-ink-faint">—</span>}
                   </span>
                 </div>
               </div>

@@ -49,19 +49,19 @@ export function TopBar() {
             : t('shell.offline');
 
   return (
-    <header className="flex h-[44px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+    <header className="flex h-[46px] shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
       <div className="flex items-center gap-2.5">
         <Wordmark />
-        <span className="hidden text-[11px] text-ink-faint lg:inline">{t('app.tagline')}</span>
+        <span className="hidden text-[11.5px] text-ink-faint lg:inline">{t('app.tagline')}</span>
       </div>
 
       <Link
         href="/search"
         prefetch={false}
-        className="group ml-2 hidden h-[28px] min-w-0 flex-1 items-center gap-2 rounded-[var(--t-radius-sm)] border border-line bg-surface-alt px-2 text-[12px] text-ink-muted hover:border-line-strong hover:bg-surface md:flex lg:max-w-[440px]"
+        className="group ml-2 hidden h-[32px] min-w-0 flex-1 items-center gap-2 rounded-full border border-transparent bg-surface-inset px-3 text-[12.5px] text-ink-muted hover:border-line-strong hover:bg-surface md:flex lg:max-w-[440px]"
         aria-label={t('search.title')}
       >
-        <Search size={13} className="shrink-0" />
+        <Search size={14} className="shrink-0" />
         <span className="truncate">{t('shell.searchPlaceholder')}</span>
         <span className="ml-auto hidden items-center gap-1 sm:flex">
           <Kbd>⌘</Kbd>
@@ -86,7 +86,7 @@ export function TopBar() {
           <span className="text-[10px] uppercase text-ink-faint">{localZone.split('/').pop()?.replace(/_/g, ' ')}</span>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-[var(--t-radius-sm)] border border-line bg-surface-alt px-2 py-[3px]" title={`${connectionLabel} · ${t('settings.providers')}`}>
+        <div className="flex items-center gap-1.5 rounded-full border border-line bg-surface-alt px-2.5 py-[4px]" title={`${connectionLabel} · ${t('settings.providers')}`}>
           <span className={cn('led', connection === 'open' && 'pulse-dot', connectionTone)} />
           <span className="hidden text-[11px] text-ink-muted sm:inline">{connectionLabel}</span>
         </div>
@@ -94,19 +94,19 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => set('theme', resolvedTheme === 'dark' ? 'light' : 'dark')}
-          className="flex h-[28px] w-[28px] items-center justify-center rounded-[var(--t-radius-sm)] border border-transparent text-ink-muted hover:border-line hover:bg-surface-alt hover:text-ink"
+          className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-transparent text-ink-muted hover:bg-surface-inset hover:text-ink"
           aria-label={t('settings.theme')}
           title={theme === 'system' ? t('settings.theme.system') : t('settings.theme')}
         >
-          {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+          {resolvedTheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
         </button>
 
         <Link
           href="/settings"
-          className="flex h-[28px] w-[28px] items-center justify-center rounded-[var(--t-radius-sm)] border border-transparent text-ink-muted hover:border-line hover:bg-surface-alt hover:text-ink"
+          className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-transparent text-ink-muted hover:bg-surface-inset hover:text-ink"
           aria-label={t('nav.settings')}
         >
-          <Settings size={14} />
+          <Settings size={15} />
         </Link>
       </div>
     </header>
@@ -116,16 +116,16 @@ export function TopBar() {
 function Wordmark() {
   return (
     <Link href="/" className="flex items-center gap-2 no-underline" aria-label="TomTrader">
-      <span aria-hidden className="flex h-[18px] w-[18px] items-center justify-center rounded-[3px] bg-ink">
+      <span aria-hidden className="flex h-[24px] w-[24px] items-center justify-center rounded-[8px] bg-accent shadow-[0_4px_10px_-4px_rgba(255,106,0,0.7)]">
         {/* The mark is a two-bar candlestick: subject matter, not decoration. */}
-        <svg width="11" height="11" viewBox="0 0 11 11" fill="none" aria-hidden>
-          <rect x="1.4" y="3.2" width="2.4" height="5.4" fill="var(--t-canvas)" />
-          <rect x="2.4" y="1.4" width="0.5" height="8.2" fill="var(--t-canvas)" />
-          <rect x="6.2" y="1.6" width="2.4" height="6.2" fill="var(--t-canvas)" opacity="0.72" />
-          <rect x="7.2" y="0.6" width="0.5" height="8.8" fill="var(--t-canvas)" opacity="0.72" />
+        <svg width="13" height="13" viewBox="0 0 11 11" fill="none" aria-hidden>
+          <rect x="1.4" y="3.2" width="2.4" height="5.4" fill="#ffffff" />
+          <rect x="2.4" y="1.4" width="0.5" height="8.2" fill="#ffffff" />
+          <rect x="6.2" y="1.6" width="2.4" height="6.2" fill="#ffffff" opacity="0.78" />
+          <rect x="7.2" y="0.6" width="0.5" height="8.8" fill="#ffffff" opacity="0.78" />
         </svg>
       </span>
-      <span className="text-[13.5px] font-semibold tracking-[-0.01em] text-ink">TomTrader</span>
+      <span className="text-[15px] font-bold tracking-[-0.02em] text-ink">TomTrader</span>
     </Link>
   );
 }

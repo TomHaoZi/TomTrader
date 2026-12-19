@@ -1,4 +1,4 @@
 
-> tomtrader@1.0.0 lint
-> eslint src tests tools
+> tomtrader@1.0.1-rc.2 lint
+> eslint src tests tools desktop
 

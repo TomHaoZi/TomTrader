@@ -222,12 +222,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3906,
+                      "duration": 2888,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:42.907Z",
+                      "startTime": "2026-12-19T09:43:08.051Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -256,12 +256,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 379,
+                      "duration": 383,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:47.781Z",
+                      "startTime": "2026-12-19T09:43:14.911Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -290,12 +290,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 367,
+                      "duration": 345,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:48.164Z",
+                      "startTime": "2026-12-19T09:43:15.300Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -324,12 +324,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 332,
+                      "duration": 267,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:48.535Z",
+                      "startTime": "2026-12-19T09:43:15.650Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -366,12 +366,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 851,
+                      "duration": 844,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:48.878Z",
+                      "startTime": "2026-12-19T09:43:15.921Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -400,12 +400,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 324,
+                      "duration": 345,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:49.734Z",
+                      "startTime": "2026-12-19T09:43:16.771Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -434,12 +434,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 715,
+                      "duration": 749,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:50.062Z",
+                      "startTime": "2026-12-19T09:43:17.121Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -468,12 +468,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 273,
+                      "duration": 300,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:50.780Z",
+                      "startTime": "2026-12-19T09:43:17.876Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -510,12 +510,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 800,
+                      "duration": 760,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:51.058Z",
+                      "startTime": "2026-12-19T09:43:18.180Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -544,12 +544,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 531,
+                      "duration": 555,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:51.863Z",
+                      "startTime": "2026-12-19T09:43:18.945Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -586,12 +586,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 684,
+                      "duration": 740,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:52.398Z",
+                      "startTime": "2026-12-19T09:43:19.503Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -620,12 +620,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 260,
+                      "duration": 253,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:53.086Z",
+                      "startTime": "2026-12-19T09:43:20.248Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -662,12 +662,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 275,
+                      "duration": 250,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:53.354Z",
+                      "startTime": "2026-12-19T09:43:20.506Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -696,12 +696,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 840,
+                      "duration": 839,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:53.634Z",
+                      "startTime": "2026-12-19T09:43:20.760Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -730,12 +730,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 15315,
+                      "duration": 15425,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:49:54.478Z",
+                      "startTime": "2026-12-19T09:43:21.603Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -764,12 +764,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 281,
+                      "duration": 273,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:09.796Z",
+                      "startTime": "2026-12-19T09:43:37.033Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -798,12 +798,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 257,
+                      "duration": 240,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:10.082Z",
+                      "startTime": "2026-12-19T09:43:37.311Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -840,12 +840,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 137,
+                      "duration": 102,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:10.344Z",
+                      "startTime": "2026-12-19T09:43:37.555Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -874,12 +874,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 114,
+                      "duration": 92,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:10.486Z",
+                      "startTime": "2026-12-19T09:43:37.661Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -908,12 +908,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 127,
+                      "duration": 132,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:10.605Z",
+                      "startTime": "2026-12-19T09:43:37.758Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -952,12 +952,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 411,
+                  "duration": 522,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:10.741Z",
+                  "startTime": "2026-12-19T09:43:37.899Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -994,12 +994,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 766,
+                  "duration": 704,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:11.163Z",
+                  "startTime": "2026-12-19T09:43:38.432Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1009,8 +1009,8 @@
           ],
           "id": "7fda23695dabe9104257-50d12103a11b34549094",
           "file": "extended.spec.ts",
-          "line": 6,
-          "column": 16
+          "line": 5,
+          "column": 1
         },
         {
           "title": "alert edits and pause are persisted through the UI",
@@ -1028,12 +1028,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 539,
+                  "duration": 465,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:11.934Z",
+                  "startTime": "2026-12-19T09:43:39.141Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1043,8 +1043,8 @@
           ],
           "id": "7fda23695dabe9104257-48dd1106d826aa7b2bd0",
           "file": "extended.spec.ts",
-          "line": 48,
-          "column": 16
+          "line": 23,
+          "column": 1
         },
         {
           "title": "target viewport widths release hidden side-panel tracks",
@@ -1062,12 +1062,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 921,
+                  "duration": 868,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:12.481Z",
+                  "startTime": "2026-12-19T09:43:39.610Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1077,8 +1077,8 @@
           ],
           "id": "7fda23695dabe9104257-4e6c0b4a84e8ffd77103",
           "file": "extended.spec.ts",
-          "line": 103,
-          "column": 16
+          "line": 46,
+          "column": 1
         }
       ]
     },
@@ -1104,12 +1104,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 443,
+                  "duration": 458,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:13.409Z",
+                  "startTime": "2026-12-19T09:43:40.485Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1138,12 +1138,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 345,
+                  "duration": 749,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:13.857Z",
+                  "startTime": "2026-12-19T09:43:40.948Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1172,12 +1172,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 366,
+                  "duration": 373,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:14.209Z",
+                  "startTime": "2026-12-19T09:43:41.705Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1202,8 +1202,8 @@
         {
           "title": "visual acceptance",
           "file": "screenshots.spec.ts",
-          "line": 41,
-          "column": 12,
+          "line": 38,
+          "column": 6,
           "specs": [
             {
               "title": "01 global overview — light",
@@ -1221,12 +1221,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2143,
+                      "duration": 2087,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:14.582Z",
+                      "startTime": "2026-12-19T09:43:42.097Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1236,8 +1236,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-a68c8176a49b910638b5",
               "file": "screenshots.spec.ts",
-              "line": 42,
-              "column": 18
+              "line": 39,
+              "column": 3
             },
             {
               "title": "02 global overview — dark",
@@ -1255,12 +1255,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2228,
+                      "duration": 2235,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:16.729Z",
+                      "startTime": "2026-12-19T09:43:44.188Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1270,8 +1270,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-16b6b4a7663db97cda11",
               "file": "screenshots.spec.ts",
-              "line": 50,
-              "column": 18
+              "line": 46,
+              "column": 3
             },
             {
               "title": "03 US stock detail",
@@ -1289,12 +1289,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2098,
+                      "duration": 2039,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:18.960Z",
+                      "startTime": "2026-12-19T09:43:46.427Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1304,8 +1304,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-79a9c7a650f15487a02f",
               "file": "screenshots.spec.ts",
-              "line": 59,
-              "column": 18
+              "line": 54,
+              "column": 3
             },
             {
               "title": "04 China stock detail",
@@ -1323,12 +1323,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1994,
+                      "duration": 2009,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:21.062Z",
+                      "startTime": "2026-12-19T09:43:48.472Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1338,8 +1338,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-bf68a0cb5144b934cae5",
               "file": "screenshots.spec.ts",
-              "line": 67,
-              "column": 18
+              "line": 61,
+              "column": 3
             },
             {
               "title": "05 candlestick chart with volume",
@@ -1357,12 +1357,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4248,
+                      "duration": 4285,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:23.060Z",
+                      "startTime": "2026-12-19T09:43:50.487Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1372,8 +1372,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-f737b8e04e5b539c200e",
               "file": "screenshots.spec.ts",
-              "line": 74,
-              "column": 18
+              "line": 67,
+              "column": 3
             },
             {
               "title": "06 watchlist",
@@ -1391,12 +1391,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1843,
+                      "duration": 1809,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:27.312Z",
+                      "startTime": "2026-12-19T09:43:54.777Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1406,8 +1406,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-8813e56f886ce55c9c3a",
               "file": "screenshots.spec.ts",
-              "line": 94,
-              "column": 18
+              "line": 79,
+              "column": 3
             },
             {
               "title": "07 market heatmap",
@@ -1425,12 +1425,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1764,
+                      "duration": 1711,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:29.159Z",
+                      "startTime": "2026-12-19T09:43:56.590Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1440,8 +1440,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-ebdee02b04235196b142",
               "file": "screenshots.spec.ts",
-              "line": 104,
-              "column": 18
+              "line": 86,
+              "column": 3
             },
             {
               "title": "08 global market clock",
@@ -1459,12 +1459,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1304,
+                      "duration": 1279,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:30.927Z",
+                      "startTime": "2026-12-19T09:43:58.304Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1474,8 +1474,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-7ea8fd4742c510fe1a74",
               "file": "screenshots.spec.ts",
-              "line": 114,
-              "column": 18
+              "line": 93,
+              "column": 3
             },
             {
               "title": "09 portfolio",
@@ -1493,12 +1493,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3620,
+                      "duration": 3611,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:32.238Z",
+                      "startTime": "2026-12-19T09:43:59.587Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1508,8 +1508,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-c64a2d7ea22b94993ada",
               "file": "screenshots.spec.ts",
-              "line": 124,
-              "column": 18
+              "line": 100,
+              "column": 3
             },
             {
               "title": "10 mobile overview",
@@ -1527,12 +1527,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1980,
+                      "duration": 2058,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:35.863Z",
+                      "startTime": "2026-12-19T09:44:03.203Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1542,8 +1542,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-db3a8c5db3279ea8116f",
               "file": "screenshots.spec.ts",
-              "line": 153,
-              "column": 18
+              "line": 120,
+              "column": 3
             },
             {
               "title": "11 mobile stock detail",
@@ -1561,12 +1561,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1961,
+                      "duration": 1926,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:37.847Z",
+                      "startTime": "2026-12-19T09:44:05.267Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1576,8 +1576,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-859b841ffa7562d151da",
               "file": "screenshots.spec.ts",
-              "line": 167,
-              "column": 18
+              "line": 128,
+              "column": 3
             },
             {
               "title": "12 settings",
@@ -1595,12 +1595,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1785,
+                      "duration": 1729,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:39.812Z",
+                      "startTime": "2026-12-19T09:44:07.197Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1610,8 +1610,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-59c77734754dc14e6721",
               "file": "screenshots.spec.ts",
-              "line": 178,
-              "column": 18
+              "line": 135,
+              "column": 3
             },
             {
               "title": "13 Chinese interface",
@@ -1629,12 +1629,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2251,
+                      "duration": 2280,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:41.604Z",
+                      "startTime": "2026-12-19T09:44:08.933Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1644,8 +1644,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-d82790aa3e8bc8ce1112",
               "file": "screenshots.spec.ts",
-              "line": 188,
-              "column": 18
+              "line": 142,
+              "column": 3
             },
             {
               "title": "14 red-up price convention",
@@ -1663,12 +1663,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2134,
+                      "duration": 2189,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:43.860Z",
+                      "startTime": "2026-12-19T09:44:11.217Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1678,8 +1678,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-64d5e7fc312d34588f47",
               "file": "screenshots.spec.ts",
-              "line": 200,
-              "column": 18
+              "line": 151,
+              "column": 3
             },
             {
               "title": "15 news and market wire",
@@ -1697,12 +1697,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1459,
+                      "duration": 1484,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:45.997Z",
+                      "startTime": "2026-12-19T09:44:13.411Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1712,8 +1712,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-c1731204deb4142bc8fe",
               "file": "screenshots.spec.ts",
-              "line": 215,
-              "column": 18
+              "line": 161,
+              "column": 3
             },
             {
               "title": "16 markets reference table",
@@ -1731,12 +1731,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1848,
+                      "duration": 1799,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:47.461Z",
+                      "startTime": "2026-12-19T09:44:14.902Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1746,8 +1746,8 @@
               ],
               "id": "677a4938ef65bfc6a6e5-f88ee88a8e72a31b9f5d",
               "file": "screenshots.spec.ts",
-              "line": 225,
-              "column": 18
+              "line": 168,
+              "column": 3
             },
             {
               "title": "17 alerts",
@@ -1765,12 +1765,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1685,
+                      "duration": 1694,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:49.312Z",
+                      "startTime": "2026-12-19T09:44:16.706Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1780,8 +1780,195 @@
               ],
               "id": "677a4938ef65bfc6a6e5-a97f4248db77d4d49d5c",
               "file": "screenshots.spec.ts",
-              "line": 236,
-              "column": 18
+              "line": 175,
+              "column": 3
+            },
+            {
+              "title": "18 Tom Account paper trading",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 90000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2093,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T09:44:18.405Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "677a4938ef65bfc6a6e5-cb639c206e88a5c1a13b",
+              "file": "screenshots.spec.ts",
+              "line": 181,
+              "column": 3
+            },
+            {
+              "title": "19 Tom Account — dark",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 90000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2200,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T09:44:20.504Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "677a4938ef65bfc6a6e5-62a76d4c62f5326a3f6c",
+              "file": "screenshots.spec.ts",
+              "line": 194,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "trade.spec.ts",
+      "file": "trade.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Tom Account paper trading",
+          "file": "trade.spec.ts",
+          "line": 14,
+          "column": 6,
+          "specs": [
+            {
+              "title": "is present by default, fills a market order at the real quote, and resets",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 90000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 765,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T09:44:22.713Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "ef5f1ce35bc01d4a63c0-136d214e28ba9d74c6a2",
+              "file": "trade.spec.ts",
+              "line": 15,
+              "column": 3
+            },
+            {
+              "title": "rests a limit order that does not cross, then cancels it",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 90000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 520,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T09:44:23.482Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "ef5f1ce35bc01d4a63c0-80e071a2d57eeae29545",
+              "file": "trade.spec.ts",
+              "line": 49,
+              "column": 3
+            },
+            {
+              "title": "instrument page exposes Buy and Sell links into the ticket",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 90000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 423,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T09:44:24.006Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "ef5f1ce35bc01d4a63c0-41cbbefab9619cf29a23",
+              "file": "trade.spec.ts",
+              "line": 65,
+              "column": 3
             }
           ]
         }
@@ -1809,12 +1996,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 609,
+                  "duration": 535,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:51.006Z",
+                  "startTime": "2026-12-19T09:44:24.440Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1843,12 +2030,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 337,
+                  "duration": 341,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-11T15:50:51.620Z",
+                  "startTime": "2026-12-19T09:44:24.979Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1874,7 +2061,7 @@
           "title": "phone",
           "file": "mobile.spec.ts",
           "line": 12,
-          "column": 12,
+          "column": 6,
           "specs": [
             {
               "title": "overview: bottom tabs, no sideways scroll, data visible",
@@ -1892,12 +2079,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 403,
+                      "duration": 420,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:52.424Z",
+                      "startTime": "2026-12-19T09:44:26.176Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1908,7 +2095,7 @@
               "id": "e79c838550b25e92508e-1cb2f4e780cd3a59109f",
               "file": "mobile.spec.ts",
               "line": 13,
-              "column": 18
+              "column": 3
             },
             {
               "title": "stock detail: full-width chart, no sideways scroll",
@@ -1926,12 +2113,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 342,
+                      "duration": 332,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:53.179Z",
+                      "startTime": "2026-12-19T09:44:26.991Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1941,8 +2128,8 @@
               ],
               "id": "e79c838550b25e92508e-acebba2ef2e539f7d66f",
               "file": "mobile.spec.ts",
-              "line": 31,
-              "column": 18
+              "line": 26,
+              "column": 3
             },
             {
               "title": "every other page fits the viewport",
@@ -1960,12 +2147,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5077,
+                      "duration": 5003,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:53.526Z",
+                      "startTime": "2026-12-19T09:44:27.329Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1975,8 +2162,8 @@
               ],
               "id": "e79c838550b25e92508e-ca5f3760a40885eff2a9",
               "file": "mobile.spec.ts",
-              "line": 44,
-              "column": 18
+              "line": 36,
+              "column": 3
             },
             {
               "title": "the price convention still applies on a narrow screen",
@@ -1994,12 +2181,12 @@
                       "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 360,
+                      "duration": 368,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-11T15:50:58.608Z",
+                      "startTime": "2026-12-19T09:44:32.339Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2009,8 +2196,8 @@
               ],
               "id": "e79c838550b25e92508e-36f1705afeb35ed3e22c",
               "file": "mobile.spec.ts",
-              "line": 54,
-              "column": 18
+              "line": 45,
+              "column": 3
             }
           ]
         }
@@ -2019,9 +2206,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-11T15:49:42.226Z",
-    "duration": 76952.52699999999,
-    "expected": 50,
+    "startTime": "2026-12-19T09:43:06.861Z",
+    "duration": 86158.535,
+    "expected": 55,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

@@ -75,6 +75,8 @@ const POLICIES: Record<string, HostPolicy> = {
   'web.ifzq.gtimg.cn': { maxConcurrent: 1, minIntervalMs: 1_000, penaltyBaseMs: 30_000 },
   'qt.gtimg.cn': { maxConcurrent: 1, minIntervalMs: 1_000, penaltyBaseMs: 30_000 },
   'finnhub.io': { maxConcurrent: 1, minIntervalMs: 2_100, penaltyBaseMs: 60_000, penaltyCapMs: 60_000 },
+  // 同花顺金融数据: per-account second/day quotas; stay serial and back off on 429.
+  'fuyao.aicubes.cn': { maxConcurrent: 1, minIntervalMs: 500, penaltyBaseMs: 30_000, penaltyCapMs: 120_000 },
   default: { maxConcurrent: 2, minIntervalMs: 200, penaltyBaseMs: 3_000, penaltyCapMs: 12_000 },
 };
 

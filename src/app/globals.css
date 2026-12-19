@@ -5,106 +5,110 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   TomTrader design tokens
+   TomTrader design tokens — Tiger Trade-inspired visual language
 
-   Design philosophy: quiet, precise, elegant, information-first.
-   - neutral palette, hairline borders, no shadows-as-decoration
-   - no gradients, no glass, no glow, no decorative motion
-   - density comes from alignment and type scale, not from shrinking text
-   - colour is data (up/down) or state (focus/alert); it is never decoration
+   The look is modelled on the Tiger Trade app: orange brand accent, rounded
+   cards on a soft neutral bed (near-black in dark mode), filled red/green
+   percentage pills, generous corner radii, bold numerals. All colour still
+   means data or state — the accent marks selection and primary actions, never
+   decoration. No gradients, no glass, no glow.
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
   /* surfaces */
-  --t-canvas: #f6f6f4; /* warm neutral page bed */
+  --t-canvas: #f3f4f7; /* cool light page bed */
   --t-surface: #ffffff;
-  --t-surface-alt: #fafaf8;
-  --t-surface-inset: #f1f1ee;
+  --t-surface-alt: #f7f8fa;
+  --t-surface-inset: #eef0f4;
   --t-elevated: #ffffff;
 
   /* structure */
-  --t-line: #e4e4e0;
-  --t-line-strong: #d3d3ce;
-  --t-line-faint: #ededea;
-  --t-scrim: rgba(28, 30, 32, 0.42);
+  --t-line: #e6e8ee;
+  --t-line-strong: #d4d8e0;
+  --t-line-faint: #eff1f5;
+  --t-scrim: rgba(10, 12, 16, 0.45);
 
   /* text */
-  --t-ink: #1a1c1e;
-  --t-ink-secondary: #4c5155;
-  --t-ink-muted: #767b80;
-  --t-ink-faint: #9aa0a5;
-  --t-ink-inverse: #f7f7f5;
+  --t-ink: #111318;
+  --t-ink-secondary: #4a5060;
+  --t-ink-muted: #7c8394;
+  --t-ink-faint: #a5abb8;
+  --t-ink-inverse: #ffffff;
 
-  /* accent: desaturated steel blue, used sparingly (focus, active nav, links) */
-  --t-accent: #2f5d8a;
-  --t-accent-hover: #26507a;
-  --t-accent-soft: #e8eef5;
+  /* accent: Tiger orange, used for selection, primary actions and focus */
+  --t-accent: #ff6a00;
+  --t-accent-hover: #e95f00;
+  --t-accent-soft: #fff1e5;
   --t-accent-ink: #ffffff;
 
   /* Data colours are declared once per light/dark pair, then bound to a
      convention. Never bind --t-up/--t-down to each other: that is a custom
      property cycle and the browser drops both. */
-  --tt-green: #177245;
-  --tt-green-soft: #e6f2ea;
-  --tt-green-strong: #125c37;
-  --tt-red: #b0342c;
-  --tt-red-soft: #f8eae8;
-  --tt-red-strong: #8e2a23;
-  --t-flat: #7b8085;
-  --t-flat-soft: #efefec;
+  --tt-green: #0a9d5c;
+  --tt-green-soft: #e6f6ee;
+  --tt-green-strong: #067a47;
+  --tt-red: #e5373f;
+  --tt-red-soft: #fdecee;
+  --tt-red-strong: #c62a32;
+  --t-flat: #8a90a0;
+  --t-flat-soft: #eef0f3;
 
   /* semantic state */
-  --t-warn: #8a6414;
-  --t-warn-soft: #f7f0dc;
-  --t-danger: #a82f28;
-  --t-info: #35618a;
+  --t-warn: #c2740a;
+  --t-warn-soft: #fef3e1;
+  --t-danger: #e5373f;
+  --t-info: #2a6fd6;
 
-  --t-radius: 4px;
-  --t-radius-sm: 3px;
-  --t-radius-lg: 6px;
+  --t-radius: 14px;
+  --t-radius-sm: 10px;
+  --t-radius-lg: 20px;
+  --t-shadow-card: 0 1px 2px rgba(17, 19, 24, 0.04), 0 10px 30px -22px rgba(17, 19, 24, 0.35);
+  --t-shadow-pop: 0 18px 44px -18px rgba(17, 19, 24, 0.35);
 }
 
 .dark {
   color-scheme: dark;
 
-  --t-canvas: #101215;
-  --t-surface: #16191d;
-  --t-surface-alt: #191d22;
-  --t-surface-inset: #131619;
-  --t-elevated: #1d2126;
+  --t-canvas: #0b0c0f;
+  --t-surface: #14161a;
+  --t-surface-alt: #191c21;
+  --t-surface-inset: #0f1114;
+  --t-elevated: #1e2228;
 
-  --t-line: #262b31;
-  --t-line-strong: #333941;
-  --t-line-faint: #1f242a;
-  --t-scrim: rgba(6, 8, 10, 0.6);
+  --t-line: #262a32;
+  --t-line-strong: #363c47;
+  --t-line-faint: #1c2026;
+  --t-scrim: rgba(0, 0, 0, 0.62);
 
-  --t-ink: #e4e7ea;
-  --t-ink-secondary: #b3b9c0;
-  --t-ink-muted: #828a93;
-  --t-ink-faint: #6a727b;
-  --t-ink-inverse: #14171a;
+  --t-ink: #f2f4f7;
+  --t-ink-secondary: #bcc3ce;
+  --t-ink-muted: #838b99;
+  --t-ink-faint: #5e6675;
+  --t-ink-inverse: #0b0c0f;
 
-  --t-accent: #6ea3d6;
-  --t-accent-hover: #86b5e2;
-  --t-accent-soft: #1c2833;
-  --t-accent-ink: #0d1116;
+  --t-accent: #ff7a1a;
+  --t-accent-hover: #ff8c3a;
+  --t-accent-soft: rgba(255, 122, 26, 0.14);
+  --t-accent-ink: #ffffff;
 
-  --tt-green: #4cb17c;
-  --tt-green-soft: #16261d;
-  --tt-green-strong: #63c690;
-  --tt-red: #e4695f;
-  --tt-red-soft: #2a1a19;
-  --tt-red-strong: #ef8279;
-  --t-flat: #7d858d;
-  --t-flat-soft: #1b1f23;
+  --tt-green: #1ecb7c;
+  --tt-green-soft: #0e2a1d;
+  --tt-green-strong: #46e39a;
+  --tt-red: #ff4d57;
+  --tt-red-soft: #2e1418;
+  --tt-red-strong: #ff7a82;
+  --t-flat: #7f8795;
+  --t-flat-soft: #1c2026;
 
-  --t-warn: #d0a44a;
-  --t-warn-soft: #241d10;
-  --t-danger: #e4695f;
-  --t-info: #6ea3d6;
+  --t-warn: #f5a524;
+  --t-warn-soft: #2b2110;
+  --t-danger: #ff4d57;
+  --t-info: #6ea3ff;
 
+  --t-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --t-shadow-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.75);
 }
 
 /* --------------------------------------------------------------------------
@@ -340,11 +344,42 @@ a:hover {
 }
 
 .section-title {
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: var(--t-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Tiger-style surfaces: rounded cards and filled change pills
+   -------------------------------------------------------------------------- */
+.tt-card {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: var(--t-radius);
+  box-shadow: var(--t-shadow-card);
+}
+.tt-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  padding: 1px 6px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--t-ink-muted);
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+.tt-pill-up {
+  background: var(--t-up);
+}
+.tt-pill-down {
+  background: var(--t-down);
+}
+.tt-pill-flat {
+  background: var(--t-flat);
 }
 
 /* Chart containers must never contribute a stray baseline gap. */

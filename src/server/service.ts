@@ -40,6 +40,7 @@ import { publicFeedsEnabled } from './providers/access';
 import { demo } from './providers/demo';
 import { eastmoney } from './providers/eastmoney';
 import { finnhub } from './providers/finnhub';
+import { hithink,hithinkApiKey,hithinkCode } from './providers/hithink';
 import { getFxRates } from './providers/fx';
 import { getMarketWire,getPolicyNews } from './providers/news';
 import { RANGE_PLAN,symbolFor,type MarketDataProvider } from './providers/provider';
@@ -74,6 +75,7 @@ import { assertInstrumentId,currencyForMarket,normalizeCurrency } from './vendor
 const DEMO_MODE = process.env.TOMTRADER_DEMO === '1';
 
 const PROVIDERS: Partial<Record<ProviderId, MarketDataProvider>> = {
+  hithink,
   finnhub,
   yahoo,
   eastmoney,
@@ -93,7 +95,10 @@ export function isDemoMode(): boolean {
  */
 export function route(instrument: Instrument): ProviderId[] {
   if (DEMO_MODE) return BY_ID.has(instrument.id) || readRegistry(instrument.id) ? ['demo'] : [];
-  const official: ProviderId[] = process.env.FINNHUB_API_KEY && instrument.market === 'US' && ['equity', 'etf'].includes(instrument.assetType) ? ['finnhub'] : [];
+  const official: ProviderId[] = [
+    ...(hithinkApiKey() && hithinkCode(instrument) ? (['hithink'] as ProviderId[]) : []),
+    ...(process.env.FINNHUB_API_KEY && instrument.market === 'US' && ['equity', 'etf'].includes(instrument.assetType) ? (['finnhub'] as ProviderId[]) : []),
+  ];
   if (!publicFeedsEnabled()) return official;
   const hasEast = Boolean(symbolFor(instrument, 'eastmoney'));
   const hasTencent = Boolean(tencentCode(instrument));
@@ -209,10 +214,10 @@ export function providerHealth(): SourceHealth[] {
   const ids = Object.keys(PROVIDERS) as ProviderId[];
   return ids.map((id) => {
     const h = healthOf(id);
-    const enabled = id === 'demo' ? DEMO_MODE : id === 'finnhub' ? Boolean(process.env.FINNHUB_API_KEY) : publicFeedsEnabled();
+    const enabled = id === 'demo' ? DEMO_MODE : id === 'finnhub' ? Boolean(process.env.FINNHUB_API_KEY) : id === 'hithink' ? Boolean(hithinkApiKey()) : publicFeedsEnabled();
     const p = PROVIDERS[id]!;
     const queue = Object.entries(host)
-      .filter(([k]) => k.includes('yahoo') && id === 'yahoo' ? true : k.includes('eastmoney') && id === 'eastmoney')
+      .filter(([k]) => k.includes('yahoo') && id === 'yahoo' ? true : k.includes('eastmoney') && id === 'eastmoney' ? true : k.includes('fuyao.aicubes.cn') && id === 'hithink')
       .reduce((n, [, v]) => n + v.running + v.queued, 0);
     return {
       provider: id,
@@ -220,12 +225,12 @@ export function providerHealth(): SourceHealth[] {
       ok: enabled && h.ok && h.lastSuccessAt !== null,
       lastAttemptAt: h.lastAttemptAt,
       lastSuccessAt: h.lastSuccessAt,
-      lastError: enabled ? h.lastError : id === 'finnhub' ? 'FINNHUB_API_KEY not configured' : id === 'demo' ? 'Demo disabled' : 'Public adapter disabled; data rights not confirmed',
+      lastError: enabled ? h.lastError : id === 'finnhub' ? 'FINNHUB_API_KEY not configured' : id === 'hithink' ? 'HITHINK_FINANCE_API_KEY not configured' : id === 'demo' ? 'Demo disabled' : 'Public adapter disabled; data rights not confirmed',
       consecutiveErrors: h.consecutiveErrors,
       cooldownMs: h.cooldownMs,
-      tier: p.declaredTier('US'),
+      tier: id === 'hithink' ? p.declaredTier('CN') : p.declaredTier('US'),
       note:
-        id === 'finnhub' ? 'Official keyed API. US equities and ETFs only; account entitlements apply. REST polling, no upstream push. Latency unverified unless configured from account documentation.' : id === 'yahoo'
+        id === 'hithink' ? 'Official keyed API (同花顺金融数据, fuyao.aicubes.cn). A-share stocks and indices only: snapshot quotes, daily 1M–1Y history and ticker search. No HK/US/minute data in public scope. Set HITHINK_FEED_TIER only to what your account documents; default unverified.' : id === 'finnhub' ? 'Official keyed API. US equities and ETFs only; account entitlements apply. REST polling, no upstream push. Latency unverified unless configured from account documentation.' : id === 'yahoo'
           ? `Unofficial public endpoints. No documented latency or quota. Queue depth ${queue}.`
           : id === 'eastmoney'
             ? 'Public web endpoints for China A-shares and Hong Kong. Volume normalised from 手 to shares.'
@@ -427,6 +432,7 @@ const groupFlights = new Map<string, Promise<RefreshResult>>();
  */
 function canServe(instrument: Instrument, providerId: ProviderId): boolean {
   if (providerId === 'finnhub') return instrument.market === 'US' && ['equity', 'etf'].includes(instrument.assetType);
+  if (providerId === 'hithink') return Boolean(hithinkCode(instrument));
   if (providerId === 'tencent') return Boolean(tencentCode(instrument));
   return Boolean(symbolFor(instrument, providerId));
 }
@@ -556,7 +562,8 @@ function quoteCacheIsFresh(entry: { value: Quote; storedAt: number; expiresAt: n
 
 function quoteTtl(q: Quote, open: boolean): number {
   if (!open) return TTL.quoteClosed;
-  return q.provider === 'eastmoney' ? TTL.quoteOpenCn : TTL.quoteOpen;
+  if (q.provider === 'eastmoney' || q.provider === 'hithink') return TTL.quoteOpenCn;
+  return TTL.quoteOpen;
 }
 
 function dedupeInstruments(list: Instrument[]): Instrument[] {
@@ -891,20 +898,30 @@ export async function search(queryRaw: string, limit = 12): Promise<SearchRespon
 
   // Ask the vendor when the local universe is thin for this query. A keyless
   // search endpoint is the only place TomTrader discovers new instruments.
-  if (local.length < limit && !DEMO_MODE && publicFeedsEnabled() && !local.some((r) => r.instrument.displaySymbol.toLowerCase() === query.toLowerCase() || r.instrument.aliases?.some((a) => a.toLowerCase() === query.toLowerCase()))) {
-    const provider = PROVIDERS.yahoo!;
-    const { value: res } = await withDeadline(callProvider('yahoo', 'search', () => provider.search!(query)), 1_500, err<SearchResult[]>('network', 'Symbol discovery timed out; local matches shown.'));
-    if (res.ok) {
-      source = local.length ? 'local+vendor' : 'vendor';
-      for (const found of res.data) {
-        const instrument = toRegisteredInstrument(found);
-        if (!instrument || seen.has(instrument.id)) continue;
-        seen.add(instrument.id);
-        local.push({ instrument, matchedOn: found.matchedOn, lastQuoteAt: null });
-        if (local.length >= limit) break;
+  const exactLocal = local.some((r) => r.instrument.displaySymbol.toLowerCase() === query.toLowerCase() || r.instrument.aliases?.some((a) => a.toLowerCase() === query.toLowerCase()));
+  const vendorIds: ProviderId[] = [
+    ...(publicFeedsEnabled() ? (['yahoo'] as ProviderId[]) : []),
+    ...(hithinkApiKey() ? (['hithink'] as ProviderId[]) : []),
+  ];
+  if (local.length < limit && !DEMO_MODE && !exactLocal) {
+    for (const vendorId of vendorIds) {
+      if (local.length >= limit) break;
+      const provider = PROVIDERS[vendorId];
+      if (!provider?.search) continue;
+      // Hithink search is A-share / index only; skip it once the palette is full.
+      const { value: res } = await withDeadline(callProvider(vendorId, 'search', () => provider.search!(query)), 1_500, err<SearchResult[]>('network', 'Symbol discovery timed out; local matches shown.'));
+      if (res.ok) {
+        if (res.data.length) source = local.length ? 'local+vendor' : 'vendor';
+        for (const found of res.data) {
+          const instrument = toRegisteredInstrument(found);
+          if (!instrument || seen.has(instrument.id)) continue;
+          seen.add(instrument.id);
+          local.push({ instrument, matchedOn: found.matchedOn, lastQuoteAt: null });
+          if (local.length >= limit) break;
+        }
+      } else if (!issue) {
+        issue = `${res.reason}: ${res.message}`;
       }
-    } else {
-      issue = `${res.reason}: ${res.message}`;
     }
   }
 

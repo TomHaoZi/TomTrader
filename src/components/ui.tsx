@@ -14,10 +14,10 @@ import { createPortal } from 'react-dom';
 /**
  * UI primitives.
  *
- * The visual contract is deliberately narrow: hairline borders instead of
- * shadows, 3–4px radii, one accent colour reserved for focus and active state,
- * and no component that animates for its own sake. Dense financial surfaces
- * read as calm only when the chrome disappears behind the data.
+ * The visual contract follows the Tiger Trade app: soft rounded controls, a
+ * single orange accent for primary actions and selection, filled pills for
+ * state, and no component that animates for its own sake. Dense financial
+ * surfaces read as calm only when the chrome disappears behind the data.
  */
 
 type ButtonVariant = 'primary' | 'default' | 'ghost' | 'danger';
@@ -34,15 +34,15 @@ export function Button({
     <button
       {...rest}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-[var(--t-radius-sm)] border font-medium',
+        'inline-flex items-center justify-center gap-1.5 rounded-[var(--t-radius-sm)] border font-semibold',
         'transition-[background-color,border-color,color] duration-100',
         'disabled:cursor-not-allowed disabled:opacity-45',
-        size === 'sm' && 'h-[26px] px-2 text-[12px]',
-        size === 'md' && 'h-[30px] px-2.5 text-[13px]',
-        size === 'icon' && 'h-[28px] w-[28px] px-0',
+        size === 'sm' && 'h-[28px] px-2.5 text-[12px]',
+        size === 'md' && 'h-[34px] px-3.5 text-[13px]',
+        size === 'icon' && 'h-[30px] w-[30px] px-0',
         variant === 'default' && 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:bg-surface-alt hover:text-ink',
         variant === 'primary' && 'border-accent bg-accent text-accent-ink hover:bg-[var(--t-accent-hover)] hover:border-[var(--t-accent-hover)]',
-        variant === 'ghost' && 'border-transparent bg-transparent text-ink-muted hover:bg-surface-inset hover:text-ink',
+        variant === 'ghost' && 'border-transparent bg-transparent font-medium text-ink-muted hover:bg-surface-inset hover:text-ink',
         variant === 'danger' && 'border-[var(--t-down)]/40 bg-transparent text-[var(--t-down)] hover:bg-[var(--t-down-soft)]',
         className,
       )}
@@ -77,7 +77,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={cn('inline-flex items-center rounded-[var(--t-radius-sm)] border border-line bg-surface-alt p-[2px]', className)}
+      className={cn('inline-flex items-center rounded-[var(--t-radius-sm)] bg-surface-inset p-[3px]', className)}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -89,9 +89,9 @@ export function Segmented<T extends string>({
             title={opt.title}
             onClick={() => onChange(opt.value)}
             className={cn(
-              'rounded-[2px] font-medium transition-colors duration-100',
-              size === 'sm' ? 'h-[22px] px-1.5 text-[11px]' : 'h-[25px] px-2.5 text-[12px]',
-              active ? 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--t-line)]' : 'text-ink-muted hover:text-ink-secondary',
+              'rounded-[8px] font-medium transition-colors duration-100',
+              size === 'sm' ? 'h-[24px] px-2 text-[11px]' : 'h-[27px] px-3 text-[12px]',
+              active ? 'bg-accent font-semibold text-accent-ink shadow-sm' : 'text-ink-muted hover:text-ink',
             )}
           >
             {opt.label}
@@ -130,7 +130,7 @@ export function TextInput({ className, invalid, ...rest }: InputHTMLAttributes<H
     <input
       {...rest}
       className={cn(
-        'h-[30px] rounded-[var(--t-radius-sm)] border bg-surface px-2 text-[13px] text-ink',
+        'h-[34px] rounded-[var(--t-radius-sm)] border bg-surface px-2.5 text-[13px] text-ink',
         'placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/40',
         invalid ? 'border-[var(--t-down)]' : 'border-line',
         className,
@@ -158,7 +158,7 @@ export function SelectInput<T extends string>({
       value={value}
       onChange={(e) => onChange(e.target.value as T)}
       className={cn(
-        'h-[30px] rounded-[var(--t-radius-sm)] border border-line bg-surface px-1.5 text-[13px] text-ink',
+        'h-[34px] rounded-[var(--t-radius-sm)] border border-line bg-surface px-2.5 text-[13px] text-ink',
         'focus:border-accent focus:outline-none',
         className,
       )}
@@ -214,19 +214,19 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={id}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full overflow-hidden rounded-[var(--t-radius)] border border-line bg-surface shadow-[0_18px_44px_-24px_rgba(0,0,0,0.55)]"
+        className="w-full overflow-hidden rounded-[var(--t-radius-lg)] border border-line bg-surface shadow-[var(--t-shadow-pop)]"
         style={{ maxWidth: width }}
       >
-        <header className="flex h-[42px] items-center justify-between border-b border-line px-3">
-          <h2 id={id} className="text-[13px] font-semibold text-ink">
+        <header className="flex h-[50px] items-center justify-between border-b border-line px-4">
+          <h2 id={id} className="text-[15px] font-bold text-ink">
             {title}
           </h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
             <X size={15} />
           </Button>
         </header>
-        <div className="p-3">{children}</div>
-        {footer ? <footer className="flex items-center justify-end gap-2 border-t border-line bg-surface-alt px-3 py-2">{footer}</footer> : null}
+        <div className="p-4">{children}</div>
+        {footer ? <footer className="flex items-center justify-end gap-2 border-t border-line bg-surface-alt px-4 py-3">{footer}</footer> : null}
       </div>
     </div>,
     document.body,
@@ -294,7 +294,7 @@ export function SectionHeader({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-[3px] border border-line bg-surface-alt px-1 py-[1px] font-mono text-[10px] leading-none text-ink-muted">
+    <kbd className="rounded-[5px] border border-line bg-surface px-1.5 py-[2px] font-mono text-[10px] leading-none text-ink-muted">
       {children}
     </kbd>
   );

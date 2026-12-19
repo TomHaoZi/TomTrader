@@ -171,16 +171,66 @@ CREATE TABLE IF NOT EXISTS kv (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+/* Tom Account — the built-in paper-trading account. Virtual cash and simulated
+   fills only; nothing here is a real order or a real holding. */
+CREATE TABLE IF NOT EXISTS paper_account (
+  id                TEXT PRIMARY KEY,
+  name              TEXT NOT NULL,
+  base_currency     TEXT NOT NULL,
+  starting_balances TEXT NOT NULL,
+  created_at        INTEGER NOT NULL,
+  reset_at          INTEGER
+);
+CREATE TABLE IF NOT EXISTS paper_cash (
+  currency   TEXT PRIMARY KEY,
+  balance    REAL NOT NULL,
+  reserved   REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS paper_position (
+  instrument_id TEXT PRIMARY KEY,
+  quantity      REAL NOT NULL,
+  average_cost  REAL NOT NULL,
+  currency      TEXT NOT NULL,
+  realized_pnl  REAL NOT NULL DEFAULT 0,
+  opened_at     INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paper_order (
+  id                  TEXT PRIMARY KEY,
+  instrument_id       TEXT NOT NULL,
+  side                TEXT NOT NULL,
+  type                TEXT NOT NULL,
+  quantity            REAL NOT NULL,
+  limit_price         REAL,
+  status              TEXT NOT NULL,
+  fill_price          REAL,
+  filled_quantity     REAL NOT NULL DEFAULT 0,
+  currency            TEXT NOT NULL,
+  amount              REAL,
+  realized_pnl        REAL,
+  reason              TEXT,
+  fill_provider       TEXT,
+  fill_quote_ts       INTEGER,
+  fill_quote_received INTEGER,
+  fill_quality        TEXT,
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS paper_order_created ON paper_order (created_at DESC);
 `;
 
 export function migrate(db: DatabaseSync, filename = ':memory:'): void {
   const hasKv = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='kv'").get();
   const row = hasKv ? db.prepare('SELECT value FROM kv WHERE key = ?').get('schema_version') as { value: string } | undefined : undefined;
   const version = row ? Number(row.value) : 0;
-  if (!Number.isInteger(version) || version < 0 || version > 1) throw new Error('Unsupported database version. Use a compatible TomTrader version; data has not been cleared.');
-  if (version === 1) return; // This RC intentionally needs no destructive schema change.
+  if (!Number.isInteger(version) || version < 0 || version > 2) throw new Error('Unsupported database version. Use a compatible TomTrader version; data has not been cleared.');
+  if (version === 2) return;
+  // v0 → v1 was the initial schema; v1 → v2 only adds the Tom Account paper
+  // tables (CREATE TABLE IF NOT EXISTS), so it is additive and needs no backup
+  // beyond the pre-migration snapshot taken for unversioned databases.
   const hasExistingTables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
-  if (filename !== ':memory:' && hasExistingTables) {
+  if (version === 0 && filename !== ':memory:' && hasExistingTables) {
     const directory = path.join(path.dirname(filename), 'migration-backups');
     fs.mkdirSync(directory, { recursive: true });
     db.prepare('VACUUM INTO ?').run(path.join(directory, `before-v1-${Date.now()}.db`));
@@ -188,7 +238,7 @@ export function migrate(db: DatabaseSync, filename = ':memory:'): void {
   db.exec('BEGIN IMMEDIATE');
   try {
     db.exec(SCHEMA);
-    db.prepare('INSERT INTO kv (key, value) VALUES (?, ?)').run('schema_version', '1');
+    db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('schema_version', '2');
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

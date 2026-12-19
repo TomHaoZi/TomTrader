@@ -176,6 +176,83 @@ export interface AlertEvaluation {
   skippedReason?: 'cooldown' | 'no-data' | 'disabled' | 'not-armed';
 }
 
+/* ------------------------------------------------------------ Tom Account (paper trading) */
+
+export interface PaperCash {
+  currency: import('../server/types').CurrencyCode;
+  balance: number;
+  reserved: number;
+  available: number;
+}
+
+export interface PaperPosition {
+  instrumentId: string;
+  instrument: Instrument | null;
+  quantity: number;
+  averageCost: number;
+  currency: import('../server/types').CurrencyCode;
+  last: number | null;
+  quote: Quote | null;
+  status: MarketStatus | null;
+  marketValue: number | null;
+  costBasis: number;
+  unrealizedPnl: number | null;
+  unrealizedPnlPercent: number | null;
+  realizedPnl: number;
+  marketValueBase: number | null;
+  weight: number | null;
+}
+
+export interface PaperOrder {
+  id: string;
+  instrumentId: string;
+  instrument: Instrument | null;
+  side: 'buy' | 'sell';
+  type: 'market' | 'limit';
+  quantity: number;
+  limitPrice: number | null;
+  status: 'open' | 'filled' | 'cancelled' | 'rejected';
+  fillPrice: number | null;
+  filledQuantity: number;
+  currency: import('../server/types').CurrencyCode;
+  amount: number | null;
+  realizedPnl: number | null;
+  reason: string | null;
+  fillSource: { provider: string; exchangeTimestamp: number | null; receivedAt: number; quality: DataQuality } | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PaperSummary {
+  account: { id: string; name: string; simulated: true; note: string; createdAt: number; resetAt: number | null };
+  baseCurrency: import('../server/types').CurrencyCode;
+  startingBalances: Partial<Record<import('../server/types').CurrencyCode, number>>;
+  cash: PaperCash[];
+  positions: PaperPosition[];
+  openOrders: PaperOrder[];
+  orders: PaperOrder[];
+  totals: {
+    equityBase: number | null;
+    cashBase: number | null;
+    positionsBase: number | null;
+    costBase: number | null;
+    unrealizedPnlBase: number | null;
+    realizedPnlBase: number | null;
+    missingFx: string[];
+  };
+  fx: { rate: number; at: number; source: string; tier: FeedTier } | null;
+  fxIssue: string | null;
+  generatedAt: number;
+}
+
+export interface PaperOrderResult {
+  ok: boolean;
+  order: PaperOrder | null;
+  code: string | null;
+  message: string | null;
+  summary: PaperSummary;
+}
+
 export interface SseFrame {
   type: 'quotes' | 'status' | 'alert' | 'heartbeat' | 'state';
   at: number;

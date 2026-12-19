@@ -1,9 +1,10 @@
 {
-  "recordedAt": "2026-11-08T02:25:43.113Z",
+  "recordedAt": "2026-12-19T09:46:43.146Z",
   "base": "http://127.0.0.1:3102",
   "mode": "keyless local personal feeds, no demo",
   "configuration": {
     "finnhubConfigured": false,
+    "hithinkConfigured": false,
     "publicFeedsEnabled": true
   },
   "snapshots": {
@@ -31,30 +32,30 @@
         },
         "quote": {
           "instrumentId": "equity:US:AAPL",
-          "last": 342.37,
-          "previousClose": 344.17,
-          "change": -1.8,
-          "changePercent": -0.52,
-          "dayHigh": 345.79,
-          "dayLow": 338.3,
-          "open": 338.73,
-          "volume": 44703806,
-          "exchangeTimestamp": 1793998800,
-          "receivedAt": 1794104727424,
+          "last": 337.76,
+          "previousClose": 328.73,
+          "change": 9.03,
+          "changePercent": 2.75,
+          "dayHigh": 338.8,
+          "dayLow": 326.33,
+          "open": 331.72,
+          "volume": 146212118,
+          "exchangeTimestamp": 1797627600,
+          "receivedAt": 1797673590809,
           "tier": "unverified",
           "quality": "cached",
           "provider": "eastmoney",
           "session": "regular",
           "currency": "USD",
-          "marketCap": 4975383151340,
+          "marketCap": 4908389792320,
           "vendorName": "苹果"
         },
         "status": {
           "exchange": "XNAS",
           "state": "weekend",
-          "nextOpenAt": 1794234600000,
-          "nextCloseAt": 1794258000000,
-          "nextEventLabel": "2026-11-09",
+          "nextOpenAt": 1797863400000,
+          "nextCloseAt": 1797886800000,
+          "nextEventLabel": "2026-12-21",
           "isHalfDay": false,
           "reason": "Weekend",
           "sessionSource": "calendar"
@@ -84,30 +85,30 @@
         },
         "quote": {
           "instrumentId": "equity:CN:600519",
-          "last": 1453,
-          "previousClose": 1452,
-          "change": 1,
-          "changePercent": 0.07,
-          "dayHigh": 1457.72,
-          "dayLow": 1436,
-          "open": 1450,
-          "volume": 4284800,
-          "exchangeTimestamp": 1793952699,
-          "receivedAt": 1794104733332,
+          "last": 1516.44,
+          "previousClose": 1486.4,
+          "change": 30.04,
+          "changePercent": 2.02,
+          "dayHigh": 1522,
+          "dayLow": 1486.6,
+          "open": 1490,
+          "volume": 3347000,
+          "exchangeTimestamp": 1797581513,
+          "receivedAt": 1797673590809,
           "tier": "unverified",
           "quality": "cached",
           "provider": "eastmoney",
           "session": "regular",
           "currency": "CNY",
-          "marketCap": 1816368566253,
-          "vendorName": "贵州茅台"
+          "marketCap": 1895673743020,
+          "vendorName": "XD贵州茅"
         },
         "status": {
           "exchange": "CNE",
           "state": "weekend",
-          "nextOpenAt": 1794187800000,
-          "nextCloseAt": 1794195000000,
-          "nextEventLabel": "tomorrow",
+          "nextOpenAt": 1797816600000,
+          "nextCloseAt": 1797823800000,
+          "nextEventLabel": "2026-12-21",
           "isHalfDay": false,
           "reason": "Weekend",
           "sessionSource": "calendar"
@@ -138,16 +139,16 @@
         },
         "quote": {
           "instrumentId": "index:US:^GSPC",
-          "last": 7376.86,
-          "previousClose": 7353.73,
-          "change": 23.13,
-          "changePercent": 0.31,
-          "dayHigh": 7444.2,
-          "dayLow": 7369.55,
-          "open": 7377.65,
-          "volume": 3407462128,
-          "exchangeTimestamp": 1793998786,
-          "receivedAt": 1794104731330,
+          "last": 7301.33,
+          "previousClose": 7196.6,
+          "change": 104.73,
+          "changePercent": 1.46,
+          "dayHigh": 7317.13,
+          "dayLow": 7181.06,
+          "open": 7199.26,
+          "volume": 6730793472,
+          "exchangeTimestamp": 1797627586,
+          "receivedAt": 1797673595879,
           "tier": "unverified",
           "quality": "cached",
           "provider": "eastmoney",
@@ -159,9 +160,9 @@
         "status": {
           "exchange": "XNYS",
           "state": "weekend",
-          "nextOpenAt": 1794234600000,
-          "nextCloseAt": 1794258000000,
-          "nextEventLabel": "2026-11-09",
+          "nextOpenAt": 1797863400000,
+          "nextCloseAt": 1797886800000,
+          "nextEventLabel": "2026-12-21",
           "isHalfDay": false,
           "reason": "Weekend",
           "sessionSource": "calendar"
@@ -169,13 +170,13 @@
         "issue": null
       }
     ],
-    "generatedAt": 1794104743112
+    "generatedAt": 1797673603145
   },
   "records": [
     {
       "file": "01-global-overview-light.png",
       "route": "/",
-      "elapsedMsIncluding700msSettle": 932.786458,
+      "elapsedMsIncluding700msSettle": 1101.555417,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -213,7 +214,7 @@
     {
       "file": "02-global-overview-dark.png",
       "route": "/",
-      "elapsedMsIncluding700msSettle": 822.5187079999996,
+      "elapsedMsIncluding700msSettle": 958.8557089999999,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -251,7 +252,7 @@
     {
       "file": "03-us-stock-detail.png",
       "route": "/stocks/equity%3AUS%3AAAPL",
-      "elapsedMsIncluding700msSettle": 848.5431670000003,
+      "elapsedMsIncluding700msSettle": 893.3802500000002,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -265,7 +266,7 @@
     {
       "file": "04-china-stock-detail.png",
       "route": "/stocks/equity%3ACN%3A600519",
-      "elapsedMsIncluding700msSettle": 5071.643125,
+      "elapsedMsIncluding700msSettle": 768.6597500000007,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -279,7 +280,7 @@
     {
       "file": "05-candlestick-chart.png",
       "route": "/stocks/equity%3AUS%3ANVDA",
-      "elapsedMsIncluding700msSettle": 772.2527500000015,
+      "elapsedMsIncluding700msSettle": 774.3842919999997,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -293,7 +294,7 @@
     {
       "file": "06-watchlist.png",
       "route": "/watchlist",
-      "elapsedMsIncluding700msSettle": 747.891708000001,
+      "elapsedMsIncluding700msSettle": 748.3829589999996,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -304,15 +305,13 @@
         "cached",
         "cached",
         "cached",
-        "cached",
-        "cached",
         "unavailable"
       ]
     },
     {
       "file": "07-market-heatmap.png",
       "route": "/heatmap",
-      "elapsedMsIncluding700msSettle": 733.1057920000003,
+      "elapsedMsIncluding700msSettle": 739.5461670000004,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -324,7 +323,7 @@
     {
       "file": "08-global-market-clock.png",
       "route": "/clock",
-      "elapsedMsIncluding700msSettle": 744.4769589999996,
+      "elapsedMsIncluding700msSettle": 748.2954580000005,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -336,7 +335,7 @@
     {
       "file": "09-portfolio.png",
       "route": "/portfolio",
-      "elapsedMsIncluding700msSettle": 735.5954579999998,
+      "elapsedMsIncluding700msSettle": 742.1435000000001,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -348,7 +347,7 @@
     {
       "file": "10-mobile-overview.png",
       "route": "/",
-      "elapsedMsIncluding700msSettle": 777.3142079999998,
+      "elapsedMsIncluding700msSettle": 781.3723750000008,
       "viewport": {
         "width": 390,
         "height": 844
@@ -386,7 +385,7 @@
     {
       "file": "11-mobile-stock-detail.png",
       "route": "/stocks/equity%3AUS%3AAAPL",
-      "elapsedMsIncluding700msSettle": 764.2005410000002,
+      "elapsedMsIncluding700msSettle": 776.4251250000016,
       "viewport": {
         "width": 390,
         "height": 844
@@ -400,7 +399,19 @@
     {
       "file": "12-settings.png",
       "route": "/settings",
-      "elapsedMsIncluding700msSettle": 754.9538329999996,
+      "elapsedMsIncluding700msSettle": 747.2848329999997,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "horizontalOverflow": 0,
+      "chartPresent": false,
+      "qualities": []
+    },
+    {
+      "file": "13-tom-account.png",
+      "route": "/trade",
+      "elapsedMsIncluding700msSettle": 755.5134170000001,
       "viewport": {
         "width": 1440,
         "height": 900
@@ -446,62 +457,62 @@
     {
       "id": "equity:CN:600519",
       "range": "1D",
-      "caption": "600519 1D chart, 59 bars"
+      "caption": "600519 1D chart, 48 bars"
     },
     {
       "id": "equity:CN:600519",
       "range": "5D",
-      "caption": "600519 5D chart, 48 bars"
+      "caption": "600519 5D chart, 80 bars"
     },
     {
       "id": "equity:CN:600519",
       "range": "1M",
-      "caption": "600519 1M chart, 80 bars"
+      "caption": "600519 1M chart, 22 bars"
     },
     {
       "id": "equity:CN:600519",
       "range": "1Y",
-      "caption": "600519 1Y chart, 22 bars"
+      "caption": "600519 1Y chart, 242 bars"
     },
     {
       "id": "equity:HK:00700",
       "range": "1D",
-      "caption": "00700 1D chart, 63 bars"
+      "caption": "00700 1D chart, 66 bars"
     },
     {
       "id": "equity:HK:00700",
       "range": "5D",
-      "caption": "00700 5D chart, 66 bars"
+      "caption": "00700 5D chart, 110 bars"
     },
     {
       "id": "equity:HK:00700",
       "range": "1M",
-      "caption": "00700 1M chart, 110 bars"
+      "caption": "00700 1M chart, 22 bars"
     },
     {
       "id": "equity:HK:00700",
       "range": "1Y",
-      "caption": "00700 1Y chart, 21 bars"
+      "caption": "00700 1Y chart, 246 bars"
     },
     {
       "id": "equity:US:AAPL",
       "range": "1D",
-      "caption": "AAPL 1D chart, 65 bars"
+      "caption": "AAPL 1D chart, 61 bars"
     },
     {
       "id": "equity:US:AAPL",
       "range": "5D",
-      "caption": "AAPL 5D chart, 61 bars"
+      "caption": "AAPL 5D chart, 125 bars"
     },
     {
       "id": "equity:US:AAPL",
       "range": "1M",
-      "caption": "AAPL 1M chart, 125 bars"
+      "caption": "AAPL 1M chart, 21 bars"
     },
     {
       "id": "equity:US:AAPL",
       "range": "1Y",
-      "caption": "AAPL 1Y chart, 23 bars"
+      "caption": "AAPL 1Y chart, 251 bars"
     }
   ],
   "pageErrors": []

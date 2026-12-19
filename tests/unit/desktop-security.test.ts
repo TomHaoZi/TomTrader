@@ -87,7 +87,7 @@ describe('non-destructive database upgrades', () => {
     db.exec("PRAGMA journal_mode=WAL; CREATE TABLE personal_note(value TEXT); INSERT INTO personal_note VALUES ('retained')");
     migrate(db, filename);
     expect(db.prepare('SELECT value FROM personal_note').get()?.value).toBe('retained');
-    expect(db.prepare("SELECT value FROM kv WHERE key='schema_version'").get()?.value).toBe('1');
+    expect(db.prepare("SELECT value FROM kv WHERE key='schema_version'").get()?.value).toBe('2');
     db.close();
   });
 });

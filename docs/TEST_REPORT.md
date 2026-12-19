@@ -49,3 +49,13 @@ No documented public-feed delay or uptime SLA is known. Every public-source tier
 ## Evidence
 
 Machine-readable results: [Vitest](evidence/vitest.json), [Playwright](evidence/playwright.json), [real acceptance](evidence/real-acceptance.json), [keyless network](evidence/free-feeds.json), [fresh production APIs/SSE](evidence/free-app.json), [news](evidence/news.json). CLI output is archived under evidence/. Current free-feed screenshots use the dedicated free-acceptance database on port 3102 with no portfolio mutations. Browser mutation tests use the separate Demo database on 3101. The user's original portfolio is untouched by these checks.
+
+## Tiger-style restyle, Tom Account paper trading and 同花顺 adapter — 2026-12-19
+
+- **TypeScript** `tsc --noEmit`: clean.
+- **ESLint** `npm run lint` (src, tests, tools, desktop): 0 errors, 0 warnings.
+- **Vitest**: 30 files, **236 passed**, 12 optional live-vendor checks skipped. New suites: `tests/unit/paper.test.ts` (10 tests: default Tom Account, market fill at real quote, cost averaging, realised P&L, rejection records, insufficient cash/position, no-quote rejection, limit reservation/fill/cancel, sell-limit share reservation, reset, missing-FX reporting) and `tests/unit/hithink.test.ts` (7 tests: thscode derivation, ms→s snapshot mapping, bar parsing, documented error-code mapping, no-key behaviour, tier default). All tests run offline with `fetch` stubbed where FX could reach the network.
+- **Production build**: succeeded (Next.js 16.4.5 Turbopack); new routes `/trade` and `/api/paper`. (The `@next/swc-darwin-arm64` native binary in `node_modules` was missing on this machine and was reinstalled from npm before the build; no source change was needed.)
+- **Playwright**: **55 passed** (desktop + mobile), including `tests/e2e/trade.spec.ts` (3 journeys) and screenshot tests 18–19. Evidence rewritten to `docs/evidence/playwright.json`.
+- **Real-feed acceptance** (`tools/acceptance.mts` against production port 3102, personal public feeds): 13 screenshots, 0 page errors, 0 horizontal overflow at all five viewports, 12/12 CN/HK/US chart-range checks; evidence in `docs/evidence/real-acceptance.json`.
+- **Not verified:** the 同花顺 adapter against a live API key (none configured); it reports `HITHINK_FINANCE_API_KEY not configured` in `/api/status` and Settings. Public-feed latency remains `unverified` as before.

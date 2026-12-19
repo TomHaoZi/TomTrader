@@ -1,4 +1,4 @@
 
-> tomtrader@1.0.0 typecheck
+> tomtrader@1.0.1-rc.2 typecheck
 > tsc --noEmit
 

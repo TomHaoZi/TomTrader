@@ -34,15 +34,15 @@ import { memo,useMemo } from 'react';
 function sizeClass(size: 'xs' | 'sm' | 'md' | 'lg' | 'xl'): string {
   switch (size) {
     case 'xs':
-      return 'text-[11px]';
+      return 'text-[11px] font-medium';
     case 'sm':
-      return 'text-[12px]';
+      return 'text-[12.5px] font-semibold';
     case 'md':
-      return 'text-[13px]';
+      return 'text-[13.5px] font-semibold';
     case 'lg':
-      return 'text-[18px] font-medium';
+      return 'text-[20px] font-bold';
     case 'xl':
-      return 'text-[34px] leading-[1.05] font-medium tracking-[-0.02em]';
+      return 'text-[38px] leading-[1.05] font-bold tracking-[-0.025em]';
   }
 }
 
@@ -95,12 +95,15 @@ export const ChangeText = memo(function ChangeText({
   absolute = false,
   className,
   size = 'md',
+  variant = 'text',
 }: {
   snapshot: QuoteSnapshot | null | undefined;
   showGlyph?: boolean;
   absolute?: boolean;
   className?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** `pill` renders the Tiger-style filled percentage badge. */
+  variant?: 'text' | 'pill';
 }) {
   const { locale, convention } = useI18n();
   const quote = snapshot?.quote ?? null;
@@ -111,6 +114,21 @@ export const ChangeText = memo(function ChangeText({
   // The convention lives entirely in CSS variables: `--t-up` is red in the
   // mainland reading, green in the international one, everywhere at once.
   const tone = dir === 'up' ? 'text-[var(--t-up)]' : dir === 'down' ? 'text-[var(--t-down)]' : 'text-[var(--t-flat)]';
+  if (variant === 'pill') {
+    return (
+      <span
+        data-change-pill={dir}
+        className={cn(
+          'tt-pill',
+          dir === 'up' ? 'tt-pill-up' : dir === 'down' ? 'tt-pill-down' : 'tt-pill-flat',
+          size === 'xs' ? 'text-[10.5px]' : size === 'lg' ? 'px-2 py-[3px] text-[13px]' : 'text-[11.5px]',
+          className,
+        )}
+      >
+        {formatPercent(quote.changePercent, locale)}
+      </span>
+    );
+  }
   return (
     <span className={cn('num inline-flex items-baseline justify-end gap-1 whitespace-nowrap', sizeClass(size), tone, className)}>
       {showGlyph ? (
@@ -165,7 +183,7 @@ export const QualityBadge = memo(function QualityBadge({
       title={title}
       data-quality={quality}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-1 py-[1px] text-[10px] font-medium uppercase leading-none tracking-[0.04em]',
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.03em]',
         tone === 'ok' && 'border-[var(--t-up)]/35 bg-[var(--t-up-soft)] text-[var(--t-up-strong)]',
         tone === 'muted' && 'border-line bg-surface-alt text-ink-muted',
         tone === 'warn' && 'border-[var(--t-warn)]/35 bg-[var(--t-warn-soft)] text-[var(--t-warn)]',
@@ -174,7 +192,7 @@ export const QualityBadge = memo(function QualityBadge({
         className,
       )}
     >
-      {snapshot?.quote ? <span className="normal-case tracking-normal">{({ eastmoney: locale === 'zh' ? '东财' : 'Eastmoney', tencent: locale === 'zh' ? '腾讯' : 'Tencent', yahoo: 'Yahoo', finnhub: 'Finnhub', demo: 'Demo', 'fx-open.er-api': 'FX' } as Record<string, string>)[snapshot.quote.provider] ?? snapshot.quote.provider} · </span> : null}
+      {snapshot?.quote ? <span className="normal-case tracking-normal">{({ eastmoney: locale === 'zh' ? '东财' : 'Eastmoney', tencent: locale === 'zh' ? '腾讯' : 'Tencent', yahoo: 'Yahoo', finnhub: 'Finnhub', hithink: locale === 'zh' ? '同花顺' : 'Hithink', demo: 'Demo', 'fx-open.er-api': 'FX' } as Record<string, string>)[snapshot.quote.provider] ?? snapshot.quote.provider} · </span> : null}
       {quality === 'delayed' && snapshot?.quote?.tier === 'unverified' ? (locale === 'zh' ? '延迟未核实' : 'Delay unverified') : qualityLabel(locale, quality)}
     </span>
   );
@@ -359,29 +377,29 @@ export const QuoteBoardRow = memo(function QuoteBoardRow({
     <div
       data-index-card={snapshot.instrument.id}
       className={
-        'grid grid-cols-[minmax(0,1fr)_92px_70px] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_72px_96px_86px] sm:gap-x-3 overflow-hidden border-t border-line-faint px-3 py-[6px] first:border-t-0 hover:bg-surface-alt' +
+        'grid grid-cols-[minmax(0,1fr)_84px_66px] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_72px_100px_84px] sm:gap-x-3 overflow-hidden border-t border-line-faint px-4 py-[8px] first:border-t-0 hover:bg-surface-alt' +
         (unavailable ? ' opacity-70' : '')
       }
     >
-      <div className="flex min-w-0 items-baseline gap-2">
+      <div className="flex min-w-0 flex-col">
         <InstrumentLink
           instrument={snapshot.instrument}
-          className="min-w-0 truncate text-[13px] font-medium text-ink no-underline hover:text-accent"
+          className="min-w-0 truncate text-[13px] font-semibold text-ink no-underline hover:text-accent"
         >
           {displayName(snapshot.instrument, locale)}
         </InstrumentLink>
-        <span className="num hidden shrink-0 text-[10.5px] uppercase sm:inline tracking-[0.03em] text-ink-faint">
+        <span className="num truncate text-[10.5px] uppercase tracking-[0.03em] text-ink-faint">
           {snapshot.instrument.displaySymbol}
         </span>
       </div>
       <div className="hidden justify-end sm:flex">
-        <Sparkline values={snapshot.sparkline} direction={dir} width={72} height={17} />
+        <Sparkline values={snapshot.sparkline} direction={dir} width={72} height={22} />
       </div>
       <div className="min-w-0 text-right" data-price={snapshot.instrument.id}>
         <PriceText snapshot={snapshot} />
       </div>
       <div className="min-w-0 text-right">
-        <ChangeText snapshot={snapshot} />
+        <ChangeText snapshot={snapshot} variant="pill" />
       </div>
 
       <div className="col-span-3 flex min-w-0 flex-wrap items-center justify-between gap-1 pt-[1px] sm:col-span-4 sm:gap-2">

@@ -1,8 +1,8 @@
 # TomTrader
 
-**Global Markets, One View.** A local-first global market terminal that runs entirely on your own machine — it does **not** connect to any broker and does **not** execute trades. It watches the world for you: A-shares, Hong Kong, US stocks & ETFs, global indices, commodities and FX, in one bilingual (中文 / English) interface.
+**Global Markets, One View.** A local-first global market terminal that runs entirely on your own machine — it does **not** connect to any broker and does **not** execute real trades. It watches the world for you — A-shares, Hong Kong, US stocks & ETFs, global indices, commodities and FX — in one bilingual (中文 / English) interface, and includes **Tom Account**, a built-in paper-trading account that is simulated by default (virtual money, fills at real quotes, no orders ever leave the machine).
 
-> 本地运行的全球市场观察终端：A 股、港股、美股与 ETF、全球指数、商品与汇率，一个界面看全球。不连接券商、不执行交易。默认浅色，支持深色/跟随系统、中文/英文、红涨绿跌或绿涨红跌、时区与估值币种切换。
+> 本地运行的全球市场观察终端：A 股、港股、美股与 ETF、全球指数、商品与汇率，一个界面看全球。不连接券商、不执行真实交易；内置 **Tom 账户** 模拟交易（默认开启，虚拟资金，按真实行情价成交）。默认浅色，支持深色/跟随系统、中文/英文、红涨绿跌或绿涨红跌、时区与估值币种切换。
 
 ![Global overview (light)](docs/screenshots/real/01-global-overview-light.png)
 
@@ -10,6 +10,9 @@
 |---|---|
 | ![US stock detail](docs/screenshots/real/03-us-stock-detail.png) | ![China stock detail](docs/screenshots/real/04-china-stock-detail.png) |
 | ![Market heatmap](docs/screenshots/real/07-market-heatmap.png) | ![Global market clock](docs/screenshots/real/08-global-market-clock.png) |
+| ![Tom Account paper trading](docs/screenshots/real/13-tom-account.png) | ![Watchlist](docs/screenshots/real/06-watchlist.png) |
+
+**Visual design (2026-12-19):** the interface was restyled to follow the **Tiger Trade** app — orange brand accent, rounded cards, filled red/green percentage pills, bold tabular numerals and icon bottom tabs on phones. It is a design-language reinterpretation built from TomTrader's own components and tokens (no Tiger logos, trademarks or protected assets are used). See [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
 
 More screenshots: [real free-feed captures](docs/screenshots/real/) · [demo-mode captures](docs/screenshots/demo/)
 
@@ -17,10 +20,11 @@ More screenshots: [real free-feed captures](docs/screenshots/real/) · [demo-mod
 
 ## What it does
 
-Eleven fully implemented pages, one terminal:
+Twelve fully implemented pages, one terminal:
 
 - **Global Overview** — world indices, movers, watchlist snapshot, portfolio summary, FX and policy news at a glance, with a live ticker tape.
 - **Markets** — browse the curated instrument universe by region and asset class.
+- **Tom Account — Paper Trading** — a simulated trading account that exists by default (named **Tom Account**): market and limit orders, positions, open orders, order history with the real quote that priced each fill, and per-currency virtual cash wallets. No broker is connected and no real order is ever sent; see the honesty rules below.
 - **Stock Detail** — quote header with source & freshness, candlestick/line charts with volume (intraday, 5-day, 1-month, 1-year and more), key stats, and related news.
 - **Explore & Search** — full-text instrument search; `Ctrl/Cmd + K` command palette from anywhere.
 - **Watchlist** — multiple named groups, sparklines, add/remove/reorder, stored locally.
@@ -45,6 +49,7 @@ Default configuration on the author's machine is a **free, keyless, local-person
 | Fill-in | Tencent （腾讯） public endpoints | Quotes Eastmoney misses |
 | Fallback | Yahoo Finance public endpoints | Backup only (rate-limited easily; auto-pauses after HTTP 429) |
 | Optional | [Finnhub](docs/MARKET_DATA_PROVIDERS.md) | Official US quote adapter when `FINNHUB_API_KEY` is set |
+| Optional | [同花顺金融数据 (Hithink Financial-API)](docs/MARKET_DATA_PROVIDERS.md#同花顺金融数据-hithink-financial-api--official-keyed-added-2026-12-19) | Official A-share stock/index quotes, daily history and ticker search when `HITHINK_FINANCE_API_KEY` is set (no key configured in this build) |
 | FX | ExchangeRate-API Open Access | Daily reference rates, source & time shown in-app |
 | News | Federal Reserve RSS + provider news | Official policy news and headlines |
 | Demo | Built-in synthetic generator | Offline demo mode only, permanently bannered |
@@ -52,6 +57,8 @@ Default configuration on the author's machine is a **free, keyless, local-person
 Measured on 2026-11-08 against a fresh in-memory database (curated universe, not full-market coverage — raw evidence in [docs/evidence/free-feeds.json](docs/evidence/free-feeds.json)): A-shares **20/20**, Hong Kong **13/13**, US stocks **32/32**, US ETFs **6/6**, global indices **22/26**, plus 5 commodity quotes; **33/33** history requests succeeded (intraday / 5-day / 1-month / 1-year for CN/HK/US representatives and monthly bars for 21 global indices). Russell 2000, VIX, TOPIX and Nifty 50 returned no quote that round.
 
 **Latency is labeled "unverified" everywhere.** The public endpoints make no verifiable latency promise, so the app never claims "real-time" or a fixed 15-minute delay. The pipeline is bounded server-side REST polling → browser SSE; the "connected" indicator describes the transport, not exchange-grade streaming. Public web sources can be rate-limited or change without notice — see [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [DATA_ACCURACY.md](docs/DATA_ACCURACY.md).
+
+**Tom Account (paper trading) honesty rules.** The account is simulated and every surface that shows it says so. Market orders fill at the latest **real** quote from a connected provider (if no real quote exists the order is rejected with `no-quote`, never filled at a made-up price); each fill stores the provider, venue timestamp, receive time and quality label that priced it. Limit orders rest until a real quote crosses the limit. There are no fees, slippage, margin, short selling or automatic FX conversion; each currency has its own virtual wallet, and converted totals use the same explicit FX table as the Portfolio page (unconvertible currencies are listed, not silently added). Rejections are recorded in the order history. Nothing is sent to any broker.
 
 ## Local Mac repair build — 2026-11-11
 
@@ -61,7 +68,7 @@ Current source version is **1.0.1-rc.2**. This repair pass addresses subscriptio
 
 TomTrader now includes an Electron desktop shell and native installer build pipeline. End users can install a **macOS DMG** (Apple Silicon or Intel) or **Windows x64 EXE** without installing Node.js or running a web server themselves. Installers are available from [GitHub Releases](https://github.com/Tomhao10225101490/TomTrader/releases) once a desktop release is published; adding this pipeline does not itself publish a release.
 
-The desktop app asks for public-feed consent on first launch, supports offline demo mode, stores data in the OS application-data directory, and retains preferences across launches. It still does not execute trades. Public data-source restrictions apply equally to desktop builds.
+The desktop app asks for public-feed consent on first launch, supports offline demo mode, stores data in the OS application-data directory, and retains preferences across launches. It still does not connect to a broker or execute real trades; Tom Account paper trading is local simulation only. Public data-source restrictions apply equally to desktop builds.
 
 Build on the target OS/architecture:
 
@@ -114,6 +121,8 @@ All configuration is server-side environment (never `NEXT_PUBLIC_` for credentia
 | `TOMTRADER_DEMO` | `1` forces synthetic demo mode with its own database |
 | `FINNHUB_API_KEY` | Optional official US-data adapter key (not required) |
 | `FINNHUB_FEED_TIER` | Latency entitlement label for Finnhub; default `unverified` |
+| `HITHINK_FINANCE_API_KEY` | Optional official 同花顺金融数据 key from <https://fuyao.aicubes.cn/admin/>; adapter stays disabled and is shown as "not configured" without it |
+| `HITHINK_FEED_TIER` | Latency label for Hithink per your account documentation; default `unverified` |
 | `TOMTRADER_DB` / `TOMTRADER_DATA_DIR` | Override the SQLite file / data directory |
 
 ## Local data & privacy

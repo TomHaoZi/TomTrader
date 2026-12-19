@@ -6,7 +6,7 @@ import { Block } from '@/components/Page';
 import { ChangeText,PriceText,QualityBadge,StampLine,StateBadge,displayName } from '@/components/quote';
 import { Button,Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
-import { EMPTY,formatMarketCap,formatPercent,formatPrice,formatValue,formatVolume,formatVolumePrecise } from '@/lib/format';
+import { EMPTY,directionOf,formatMarketCap,formatPercent,formatPrice,formatValue,formatVolume,formatVolumePrecise } from '@/lib/format';
 import { assetLabel,marketName } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
 import { useAsync } from '@/lib/useAsync';
@@ -176,7 +176,7 @@ export function StockDetail({
 
   return (
     <div className="mx-auto flex w-full max-w-[1420px] flex-col gap-4 px-4 py-4 md:px-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="tt-card flex flex-wrap items-start justify-between gap-4 px-4 py-4 md:px-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[11px] text-ink-muted">
             <Link href="/" className="inline-flex items-center gap-1 no-underline hover:text-accent">
@@ -191,15 +191,19 @@ export function StockDetail({
           </div>
 
           <div className="mt-1.5 flex flex-wrap items-end gap-x-4 gap-y-1">
-            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink">{displayName(instrument, locale)}</h1>
-            <span className="num text-[13px] text-ink-muted">{instrument.displaySymbol}</span>
+            <h1 className="text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink">{displayName(instrument, locale)}</h1>
+            <span className="num text-[13px] font-medium text-ink-muted">{instrument.displaySymbol}</span>
           </div>
 
           <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2">
-            <PriceText snapshot={snapshot} size="xl" />
-            <div className="flex items-end gap-2 pb-[3px]">
+            <PriceText
+              snapshot={snapshot}
+              size="xl"
+              className={quote ? (directionOf(quote) === 'up' ? 'text-[var(--t-up)]' : directionOf(quote) === 'down' ? 'text-[var(--t-down)]' : 'text-ink') : undefined}
+            />
+            <div className="flex items-end gap-2 pb-[4px]">
               <ChangeText snapshot={snapshot} size="lg" absolute />
-              <span className="num pb-[2px] text-[11px] text-ink-faint">{instrument.currency}</span>
+              <span className="num pb-[3px] text-[11px] text-ink-faint">{instrument.currency}</span>
             </div>
             <div className="flex flex-col gap-1 pb-1">
               <StateBadge status={snapshot?.status ?? initialStatus} showReason />
@@ -212,6 +216,20 @@ export function StockDetail({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/trade?symbol=${encodeURIComponent(instrument.id)}&side=buy`}
+            data-testid="buy-button"
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-[var(--t-radius-sm)] bg-[var(--t-up)] px-5 text-[13px] font-bold text-white no-underline transition-opacity hover:opacity-90"
+          >
+            {t('detail.buy')}
+          </Link>
+          <Link
+            href={`/trade?symbol=${encodeURIComponent(instrument.id)}&side=sell`}
+            data-testid="sell-button"
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-[var(--t-radius-sm)] bg-[var(--t-down)] px-5 text-[13px] font-bold text-white no-underline transition-opacity hover:opacity-90"
+          >
+            {t('detail.sell')}
+          </Link>
           <Button
             size="sm"
             variant={inList ? 'default' : 'primary'}
@@ -228,10 +246,10 @@ export function StockDetail({
             {inList ? <BookmarkCheck size={12} /> : <BookmarkPlus size={12} />}
             {inList ? t('detail.addedToWatchlist') : t('detail.addToWatchlist')}
           </Button>
-          <Link href={`/alerts?symbol=${encodeURIComponent(instrument.id)}`} className="inline-flex h-[30px] items-center gap-1.5 rounded-[var(--t-radius-sm)] border border-line bg-surface px-2.5 text-[13px] font-medium text-ink-secondary no-underline hover:border-line-strong hover:text-ink">
+          <Link href={`/alerts?symbol=${encodeURIComponent(instrument.id)}`} className="inline-flex h-[28px] items-center gap-1.5 rounded-[var(--t-radius-sm)] border border-line bg-surface px-2.5 text-[12px] font-semibold text-ink-secondary no-underline hover:border-line-strong hover:text-ink">
             <Bell size={12} /> {t('detail.setAlert')}
           </Link>
-          <Picker open={pickOpen} onClose={() => setPickOpen(false)} onPick={async (id) => { const g = groups[0]; if (g) await addSymbol(g.id, id); setPickOpen(false); }} />
+          <Picker open={pickOpen} onClose={() => setPickOpen(false)} onPick={(id) => { const g = groups[0]; if (g) void addSymbol(g.id, id); setPickOpen(false); }} />
         </div>
       </header>
 

@@ -85,14 +85,14 @@ export function Overview() {
         <ErrorState title={t('common.error')} body={`${t('common.errorBody')} (${load.error})`} onRetry={load.reload} />
       ) : null}
 
-      {merged ? <div className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-[var(--t-radius)] border border-line bg-surface sm:grid-cols-4" aria-label={locale === 'zh' ? '全球指数速览' : 'Global index snapshot'}>
+      {merged ? <div className="tt-card grid grid-cols-2 divide-x divide-line overflow-hidden sm:grid-cols-4" aria-label={locale === 'zh' ? '全球指数速览' : 'Global index snapshot'}>
         {merged.groups.slice(0, 8).map((group) => {
           const snap = group.snapshots[0];
           if (!snap) return null;
-          return <Link key={group.market} href={`/stocks/${encodeURIComponent(snap.instrument.id)}`} className="min-w-0 border-b border-line px-3 py-2 no-underline hover:bg-surface-alt">
-            <p className="truncate text-[10px] uppercase tracking-[0.07em] text-ink-faint">{marketName(locale, group.market)}</p>
-            <p className="mt-1 truncate text-[11px] font-medium text-ink-secondary">{displayName(snap.instrument, locale)}</p>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1"><PriceText snapshot={snap} size="sm" /><ChangeText snapshot={snap} size="sm" showGlyph={false} /></div>
+          return <Link key={group.market} href={`/stocks/${encodeURIComponent(snap.instrument.id)}`} className="min-w-0 border-b border-line px-4 py-3 no-underline hover:bg-surface-alt">
+            <p className="truncate text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-faint">{marketName(locale, group.market)}</p>
+            <p className="mt-1 truncate text-[12px] font-semibold text-ink-secondary">{displayName(snap.instrument, locale)}</p>
+            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-1"><PriceText snapshot={snap} size="sm" /><ChangeText snapshot={snap} variant="pill" /></div>
           </Link>;
         })}
       </div> : null}
@@ -165,9 +165,12 @@ function MarketGroup({ market, snapshots, generatedAt }: { market: string; snaps
   const venueName = venues.length === 1 ? (locale === 'zh' ? EXCHANGES[venues[0]].nameZh : EXCHANGES[venues[0]].name) : `${venues.length} venues`;
   return (
     <div className="border-t border-line first:border-t-0">
-      <header className="flex items-center justify-between gap-2 border-b border-line bg-surface-alt px-3 py-[5px]">
-        <span className="section-title">{marketName(locale, market)}</span>
-        <span className="text-[10px] text-ink-faint">
+      <header className="flex items-center justify-between gap-2 border-b border-line bg-surface-alt px-4 py-[7px]">
+        <span className="flex items-center gap-1.5 text-[12px] font-bold tracking-[0.01em] text-ink">
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
+          {marketName(locale, market)}
+        </span>
+        <span className="text-[10.5px] text-ink-faint">
           {snapshots.length} · {venueName}
         </span>
       </header>
@@ -176,7 +179,7 @@ function MarketGroup({ market, snapshots, generatedAt }: { market: string; snaps
           <QuoteBoardRow key={snap.instrument.id} snapshot={snap} />
         ))}
       </div>
-      <p className="px-3 pb-1.5 text-[10px] text-ink-faint">
+      <p className="px-4 pb-2 text-[10.5px] text-ink-faint">
         {zone.split('/').pop()?.replace(/_/g, ' ')} · {t('common.rows', { n: snapshots.length })}
       </p>
     </div>
@@ -189,17 +192,17 @@ function MiniQuoteList({ snapshots }: { snapshots: QuoteSnapshot[] }) {
   return (
     <div>
       {snapshots.map((snap) => (
-        <div key={snap.instrument.id} className="flex items-center gap-2 border-t border-line-faint px-3 py-[6px] first:border-t-0">
+        <div key={snap.instrument.id} className="flex items-center gap-2 border-t border-line-faint px-4 py-[8px] first:border-t-0">
           <Link href={`/stocks/${encodeURIComponent(snap.instrument.id)}`} className="min-w-0 flex-1 no-underline">
-            <p className="truncate text-[12px] font-medium text-ink">{displayName(snap.instrument, locale)}</p>
-            <p className="num truncate text-[10px] text-ink-faint">{snap.instrument.displaySymbol}</p>
+            <p className="truncate text-[12.5px] font-semibold text-ink">{displayName(snap.instrument, locale)}</p>
+            <p className="num truncate text-[10.5px] text-ink-faint">{snap.instrument.displaySymbol}</p>
           </Link>
-          <Sparkline values={snap.sparkline} direction={directionOf(snap.quote)} width={52} height={16} />
+          <Sparkline values={snap.sparkline} direction={directionOf(snap.quote)} width={52} height={18} />
           <div className="w-[68px] text-right">
             <PriceText snapshot={snap} size="sm" />
           </div>
-          <div className="w-[62px] text-right">
-            <ChangeText snapshot={snap} size="sm" showGlyph={false} />
+          <div className="flex w-[70px] justify-end">
+            <ChangeText snapshot={snap} variant="pill" />
           </div>
         </div>
       ))}
@@ -218,13 +221,13 @@ function MoversBlock({ movers }: { movers: MoversResponse | null }) {
   return (
     <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
       {tabs.map((tab) => (
-        <div key={tab.key} className="px-3 py-2">
-          <p className="mb-1 text-[10px] uppercase tracking-[0.06em] text-ink-faint">{tab.label}</p>
+        <div key={tab.key} className="px-4 py-3">
+          <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-faint">{tab.label}</p>
           {tab.rows.length === 0 ? <p className="text-[11px] text-ink-muted">—</p> : null}
           {tab.rows.map((snap) => (
-            <Link key={snap.instrument.id} href={`/stocks/${encodeURIComponent(snap.instrument.id)}`} className="flex items-center justify-between gap-2 py-[3px] no-underline hover:underline">
-              <span className="truncate text-[11.5px] text-ink-secondary">{locale === 'zh' && snap.instrument.nameZh ? snap.instrument.nameZh : snap.instrument.displaySymbol}</span>
-              <ChangeText snapshot={snap} size="xs" showGlyph={false} />
+            <Link key={snap.instrument.id} href={`/stocks/${encodeURIComponent(snap.instrument.id)}`} className="flex items-center justify-between gap-2 py-[4px] no-underline hover:underline">
+              <span className="truncate text-[12px] font-medium text-ink-secondary">{locale === 'zh' && snap.instrument.nameZh ? snap.instrument.nameZh : snap.instrument.displaySymbol}</span>
+              <ChangeText snapshot={snap} variant="pill" size="xs" />
             </Link>
           ))}
         </div>
@@ -256,16 +259,16 @@ function WatchlistPreview() {
             const snap = snapshots[id];
             if (!snap) return null;
             return (
-              <Link key={id} prefetch={false} href={`/stocks/${encodeURIComponent(id)}`} className="flex items-center gap-2 border-t border-line-faint px-3 py-[6px] no-underline first:border-t-0 hover:bg-surface-alt">
-                <div className="w-[62px] shrink-0">
-                  <p className="num truncate text-[11.5px] font-medium text-ink">{snap.instrument.displaySymbol}</p>
+              <Link key={id} prefetch={false} href={`/stocks/${encodeURIComponent(id)}`} className="flex items-center gap-2 border-t border-line-faint px-4 py-[8px] no-underline first:border-t-0 hover:bg-surface-alt">
+                <div className="w-[64px] shrink-0">
+                  <p className="num truncate text-[12px] font-bold text-ink">{snap.instrument.displaySymbol}</p>
                 </div>
-                <div className="min-w-0 flex-1 truncate text-[11.5px] text-ink-secondary">{displayName(snap.instrument, locale)}</div>
+                <div className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{displayName(snap.instrument, locale)}</div>
                 <div className="w-[64px] text-right">
                   <PriceText snapshot={snap} size="sm" />
                 </div>
-                <div className="w-[60px] text-right">
-                  <ChangeText snapshot={snap} size="sm" showGlyph={false} />
+                <div className="flex w-[68px] justify-end">
+                  <ChangeText snapshot={snap} variant="pill" />
                 </div>
               </Link>
             );

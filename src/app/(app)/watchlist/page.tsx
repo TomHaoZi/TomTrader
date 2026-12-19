@@ -112,8 +112,8 @@ export default function WatchlistPage() {
             onClick={() => setActive(g.id)}
             className={
               g.id === group?.id
-                ? 'rounded-[3px] border border-accent/40 bg-accent-soft px-2 py-[3px] text-[11.5px] font-medium text-accent'
-                : 'rounded-[3px] border border-line px-2 py-[3px] text-[11.5px] text-ink-muted hover:border-line-strong hover:text-ink'
+                ? 'rounded-full border border-accent bg-accent px-3 py-[5px] text-[12px] font-semibold text-accent-ink'
+                : 'rounded-full border border-line bg-surface px-3 py-[5px] text-[12px] font-medium text-ink-muted hover:border-line-strong hover:text-ink'
             }
           >
             {g.name}
@@ -228,7 +228,7 @@ function WatchlistTable({ rows, group, sortKey }: { rows: NonNullable<ReturnType
                 <td className="px-3 py-[5px] text-right num text-[11.5px] text-ink-muted">
                   {snap.quote?.change !== null && snap.quote?.change !== undefined ? formatSigned(snap.quote.change) : '—'}
                 </td>
-                <td className="px-3 py-[5px] text-right"><ChangeText snapshot={snap} /></td>
+                <td className="px-3 py-[7px] text-right"><ChangeText snapshot={snap} variant="pill" /></td>
                 <td className="num px-3 py-[5px] text-right text-[11.5px] text-ink-muted">{formatVolume(snap.quote?.volume, locale)}</td>
                 <td className="px-3 py-[5px]">
                   <div className="flex items-center gap-1.5">
@@ -272,7 +272,7 @@ function CompactCell({ snapshot }: { snapshot: NonNullable<ReturnType<typeof use
   return (
     <Link
       href={`/stocks/${encodeURIComponent(snapshot.instrument.id)}`}
-      className="flex flex-col gap-1 bg-surface p-2 no-underline hover:bg-surface-alt"
+      className="flex flex-col gap-1.5 bg-surface p-3 no-underline hover:bg-surface-alt"
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="num text-[11.5px] font-semibold text-ink">{snapshot.instrument.displaySymbol}</span>
@@ -281,7 +281,7 @@ function CompactCell({ snapshot }: { snapshot: NonNullable<ReturnType<typeof use
       <span className="truncate text-[10.5px] text-ink-faint">{displayName(snapshot.instrument, locale)}</span>
       <div className="flex items-baseline justify-between gap-2">
         <PriceText snapshot={snapshot} size="sm" />
-        <ChangeText snapshot={snapshot} size="sm" showGlyph={false} />
+        <ChangeText snapshot={snapshot} variant="pill" size="xs" />
       </div>
     </Link>
   );
