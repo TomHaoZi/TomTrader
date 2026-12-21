@@ -27,8 +27,11 @@ const memory = new Map<string, { kind: CacheKind; entry: Entry<unknown> }>();
 const flights = new Map<string, Promise<unknown>>();
 
 export const TTL = {
-  quoteOpen: 15_000,
-  quoteOpenCn: 8_000,
+  // Fast cadence while a venue is open so the live board and order ticket see
+  // fresh prints within a few seconds; one batched provider request covers the
+  // whole subscribed set, and the host limiter in http.ts still paces it.
+  quoteOpen: 5_000,
+  quoteOpenCn: 3_000,
   quoteClosed: 30 * 60_000,
   barsIntradayOpen: 30_000,
   barsIntradayClosed: 30 * 60_000,

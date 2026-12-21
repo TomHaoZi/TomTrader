@@ -57,7 +57,6 @@ export function TopBar() {
 
       <Link
         href="/search"
-        prefetch={false}
         className="group ml-2 hidden h-[32px] min-w-0 flex-1 items-center gap-2 rounded-full border border-transparent bg-surface-inset px-3 text-[12.5px] text-ink-muted hover:border-line-strong hover:bg-surface md:flex lg:max-w-[440px]"
         aria-label={t('search.title')}
       >

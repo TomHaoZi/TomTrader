@@ -62,6 +62,38 @@ test.describe('Tom Account paper trading', () => {
     await resetAccount(page);
   });
 
+  test('supports Enter-to-submit, limit prefill, quick sizing and sell from a position row', async ({ page }) => {
+    await resetAccount(page);
+    await page.goto('/trade?symbol=equity%3AUS%3AAAPL&side=buy');
+    await expect(page.locator('[data-testid="trade-page"]')).toBeVisible({ timeout: 30_000 });
+    // Max is enabled only once a live quote and wallet are known.
+    await expect(page.locator('[data-testid="paper-qty-max"]')).toBeEnabled({ timeout: 30_000 });
+
+    // Switching to a limit order pre-fills the last real price.
+    await page.getByRole('radio', { name: /^Limit$/i }).click();
+    await expect(page.locator('[data-testid="paper-limit-price"]')).not.toHaveValue('');
+    await page.getByRole('radio', { name: /^Market$/i }).click();
+
+    // Enter in the quantity field submits the form.
+    const qty = page.locator('[data-testid="paper-quantity"]');
+    await qty.fill('1');
+    await qty.press('Enter');
+    await expect(page.locator('[data-testid="paper-feedback"]')).toContainText(/Filled 1 AAPL/i, { timeout: 30_000 });
+
+    // The position row's Sell action selects the symbol + sell side and sizes Max to the holding.
+    const row = page.locator('[data-position-row="equity:US:AAPL"]');
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await row.locator('[data-testid="paper-position-trade"]').click();
+    await expect(page.locator('[data-testid="paper-sell"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-testid="paper-submit"]')).toContainText(/Sell AAPL/i);
+    await page.locator('[data-testid="paper-qty-max"]').click();
+    await expect(qty).toHaveValue('1');
+    await page.locator('[data-testid="paper-submit"]').click();
+    await expect(page.locator('[data-testid="paper-feedback"]')).toContainText(/Filled 1 AAPL/i, { timeout: 30_000 });
+    await expect(row).toHaveCount(0, { timeout: 30_000 });
+    await resetAccount(page);
+  });
+
   test('instrument page exposes Buy and Sell links into the ticket', async ({ page }) => {
     await page.goto('/stocks/equity%3AUS%3AAAPL');
     await expect(page.locator('[data-testid="buy-button"]')).toBeVisible({ timeout: 45_000 });

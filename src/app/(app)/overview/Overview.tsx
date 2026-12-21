@@ -20,7 +20,7 @@ import { useLive } from '@/stores/live';
 import { useUserData } from '@/stores/userdata';
 import { RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback,useMemo } from 'react';
+import { memo,useCallback,useMemo } from 'react';
 
 /**
  * Home. Screen one answers "what is happening around the world right now"
@@ -40,7 +40,7 @@ export function Overview() {
   const data = load.data;
   const merged = useMemo(() => {
     if (!data) return data;
-    const paint = (snap: QuoteSnapshot): QuoteSnapshot => ({ ...snap, ...snapshots[snap.instrument.id], sparkline: snap.sparkline });
+    const paint = (snap: QuoteSnapshot): QuoteSnapshot => paintSnapshot(snap, snapshots[snap.instrument.id]);
     return {
       ...data,
       groups: data.groups.map((g) => ({ ...g, snapshots: g.snapshots.map(paint) })),
@@ -156,6 +156,22 @@ export function Overview() {
   );
 }
 
+/**
+ * Merge a live snapshot over the statically rendered board row while keeping
+ * object identity stable for rows whose live data did not change, so the
+ * memoised QuoteBoardRow skips them. Keyed by the immutable live snapshot.
+ */
+const paintedCache = new WeakMap<QuoteSnapshot, { baseSparkline: QuoteSnapshot['sparkline']; painted: QuoteSnapshot }>();
+
+function paintSnapshot(base: QuoteSnapshot, live: QuoteSnapshot | undefined): QuoteSnapshot {
+  if (!live) return base;
+  const hit = paintedCache.get(live);
+  if (hit && hit.baseSparkline === base.sparkline) return hit.painted;
+  const painted = { ...live, sparkline: base.sparkline };
+  paintedCache.set(live, { baseSparkline: base.sparkline, painted });
+  return painted;
+}
+
 function MarketGroup({ market, snapshots, generatedAt }: { market: string; snapshots: QuoteSnapshot[]; generatedAt: number }) {
   const { t, locale } = useI18n();
   void generatedAt;
@@ -240,8 +256,6 @@ function WatchlistPreview() {
   const { t } = useI18n();
   const groups = useUserData((s) => s.groups);
   const activeId = useUserData((s) => s.activeGroupId);
-  const snapshots = useLive((s) => s.snapshots);
-  const { locale } = useI18n();
   const group = useMemo(() => groups.find((g) => g.id === activeId) ?? groups[0] ?? null, [groups, activeId]);
   useInterest(group?.instrumentIds.slice(0, 12) ?? []);
 
@@ -255,29 +269,34 @@ function WatchlistPreview() {
         <p className="px-3 py-4 text-[12px] text-ink-muted">{t('watchlist.empty')}</p>
       ) : (
         <div>
-          {group.instrumentIds.slice(0, 8).map((id) => {
-            const snap = snapshots[id];
-            if (!snap) return null;
-            return (
-              <Link key={id} prefetch={false} href={`/stocks/${encodeURIComponent(id)}`} className="flex items-center gap-2 border-t border-line-faint px-4 py-[8px] no-underline first:border-t-0 hover:bg-surface-alt">
-                <div className="w-[64px] shrink-0">
-                  <p className="num truncate text-[12px] font-bold text-ink">{snap.instrument.displaySymbol}</p>
-                </div>
-                <div className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{displayName(snap.instrument, locale)}</div>
-                <div className="w-[64px] text-right">
-                  <PriceText snapshot={snap} size="sm" />
-                </div>
-                <div className="flex w-[68px] justify-end">
-                  <ChangeText snapshot={snap} variant="pill" />
-                </div>
-              </Link>
-            );
-          })}
+          {group.instrumentIds.slice(0, 8).map((id) => (
+            <WatchlistPreviewRow key={id} id={id} />
+          ))}
         </div>
       )}
     </Block>
   );
 }
+
+const WatchlistPreviewRow = memo(function WatchlistPreviewRow({ id }: { id: string }) {
+  const { locale } = useI18n();
+  const snap = useLive((s) => s.snapshots[id]);
+  if (!snap) return null;
+  return (
+    <Link href={`/stocks/${encodeURIComponent(id)}`} className="flex items-center gap-2 border-t border-line-faint px-4 py-[8px] no-underline first:border-t-0 hover:bg-surface-alt">
+      <div className="w-[64px] shrink-0">
+        <p className="num truncate text-[12px] font-bold text-ink">{snap.instrument.displaySymbol}</p>
+      </div>
+      <div className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{displayName(snap.instrument, locale)}</div>
+      <div className="w-[64px] text-right">
+        <PriceText snapshot={snap} size="sm" />
+      </div>
+      <div className="flex w-[68px] justify-end">
+        <ChangeText snapshot={snap} variant="pill" />
+      </div>
+    </Link>
+  );
+});
 
 function IndexSkeleton() {
   return (

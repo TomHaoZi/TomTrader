@@ -61,9 +61,12 @@ describe('client quote lifecycle (synthetic transport fixtures)', () => {
     const { useLive } = await import('@/stores/live');
     useLive.getState().init();
     StreamFixture.opened[0].quote({ ...fixture(200, 20), sparkline: [10, 20] });
+    await vi.advanceTimersByTimeAsync(16); // stream frames are batched per animation frame
     useLive.getState().primeSnapshots([fixture(100, 10)]);
     expect(useLive.getState().snapshots['equity:US:AAPL'].quote?.last).toBe(20);
     StreamFixture.opened[0].quote(fixture(300, 30));
+    await vi.advanceTimersByTimeAsync(16);
+    expect(useLive.getState().snapshots['equity:US:AAPL'].quote?.last).toBe(30);
     expect(useLive.getState().snapshots['equity:US:AAPL'].sparkline).toEqual([10, 20]);
   });
 

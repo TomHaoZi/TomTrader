@@ -90,12 +90,20 @@ export function PriceChart({
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const lastRenderedKey = useRef<string>('');
   const lastBarTime = useRef<number>(0);
+  const barsMapRef = useRef<Map<number, Bar>>(new Map());
+  const legendRef = useRef<LegendState>({});
 
   const series: Bars | null = response?.series ?? null;
   const responseRef = useRef<Bars | null>(null);
-  useEffect(() => { responseRef.current = series; }, [series]);
   const intraday = series ? isIntraday(series.interval) : false;
-  const hasSeries = Boolean(series);
+  const optionsRef = useRef({ locale, zone, intraday });
+  useEffect(() => {
+    optionsRef.current = { locale, zone, intraday };
+  }, [locale, zone, intraday]);
+  useEffect(() => {
+    responseRef.current = series;
+    barsMapRef.current = series ? new Map(series.bars.map((b) => [b.time, b])) : new Map();
+  }, [series]);
 
   const palette = useMemo<Palette>(() => {
     // Same literal design tokens as globals.css; use semantic price convention.
@@ -114,10 +122,12 @@ export function PriceChart({
     };
   }, [resolvedTheme, convention]);
 
-  /* create/destroy the chart when the palette or bar granularity changes */
+  /* Create the chart once per palette. Range/intraday changes only apply
+     options, so the canvas is never torn down while a new range loads. */
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const { locale: loc, zone: tz, intraday: isIntradaySeries } = optionsRef.current;
 
     const chart = createChart(host, {
       autoSize: true,
@@ -127,9 +137,9 @@ export function PriceChart({
       timeScale: {
         borderVisible: true,
         borderColor: palette.border,
-        timeVisible: intraday,
+        timeVisible: isIntradaySeries,
         secondsVisible: false,
-        tickMarkFormatter: (time: Time, type: TickMarkType) => new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', { timeZone: zone, ...(type <= 2 ? { month: 'short', day: 'numeric' } : { hour: '2-digit', minute: '2-digit', hour12: false }) }).format(businessToSeconds(time) * 1000),
+        tickMarkFormatter: makeTickMarkFormatter(loc, tz),
         rightOffset: 5,
       },
       crosshair: {
@@ -139,32 +149,50 @@ export function PriceChart({
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
       handleScale: { axisPressedMouseMove: { time: true, price: true }, mouseWheel: true, pinch: true },
-      localization: { locale: locale === 'zh' ? 'zh-CN' : 'en-GB', timeFormatter: (time: Time) => formatBarTime(businessToSeconds(time), zone, locale, intraday) },
+      localization: { locale: loc === 'zh' ? 'zh-CN' : 'en-GB', timeFormatter: (time: Time) => formatBarTime(businessToSeconds(time), tz, loc, isIntradaySeries) },
     });
 
+    let frame = 0;
+    let pending: LegendState | null = null;
+    const applyLegend = (next: LegendState) => {
+      const prev = legendRef.current;
+      if (
+        prev.time === next.time && prev.open === next.open && prev.high === next.high &&
+        prev.low === next.low && prev.close === next.close && prev.volume === next.volume
+      ) return;
+      legendRef.current = next;
+      setLegend(next);
+    };
     const onCrosshair = (param: Parameters<Parameters<IChartApi['subscribeCrosshairMove']>[0]>[0]) => {
       const main = mainRef.current;
       if (!param.time || !param.point || !main) {
-        setLegend({});
-        return;
+        pending = {};
+      } else {
+        const bar = param.seriesData.get(main) as Partial<BarData<Time> & { value?: number }> | undefined;
+        if (!bar) return;
+        const original = barsMapRef.current.get(businessToSeconds(param.time));
+        const vol = volumeRef.current ? (param.seriesData.get(volumeRef.current) as HistogramData | undefined)?.value : undefined;
+        pending = {
+          time: typeof param.time === 'number' ? param.time : businessToSeconds(param.time),
+          open: original?.open ?? bar.open,
+          high: original?.high ?? bar.high,
+          low: original?.low ?? bar.low,
+          close: original?.close ?? bar.close ?? bar.value,
+          volume: original?.volume ?? vol ?? null,
+        };
       }
-      const bar = param.seriesData.get(main) as Partial<BarData<Time> & { value?: number }> | undefined;
-      if (!bar) return;
-      const original = responseRef.current?.bars.find((b) => b.time === businessToSeconds(param.time!));
-      const vol = volumeRef.current ? (param.seriesData.get(volumeRef.current) as HistogramData | undefined)?.value : undefined;
-      setLegend({
-        time: typeof param.time === 'number' ? param.time : businessToSeconds(param.time),
-        open: original?.open ?? bar.open,
-        high: original?.high ?? bar.high,
-        low: original?.low ?? bar.low,
-        close: original?.close ?? bar.close ?? bar.value,
-        volume: original?.volume ?? vol ?? null,
-      });
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (pending) applyLegend(pending);
+        });
+      }
     };
     chart.subscribeCrosshairMove(onCrosshair);
 
     chartRef.current = chart;
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       chart.unsubscribeCrosshairMove(onCrosshair);
       chart.remove();
       chartRef.current = null;
@@ -172,7 +200,17 @@ export function PriceChart({
       volumeRef.current = null;
       lastRenderedKey.current = '';
     };
-  }, [palette, intraday, locale, hasSeries, zone]);
+  }, [palette]);
+
+  /* Apply locale/timezone/intraday changes in place instead of rebuilding. */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.applyOptions({
+      timeScale: { timeVisible: intraday, tickMarkFormatter: makeTickMarkFormatter(locale, zone) },
+      localization: { locale: locale === 'zh' ? 'zh-CN' : 'en-GB', timeFormatter: (time: Time) => formatBarTime(businessToSeconds(time), zone, locale, intraday) },
+    });
+  }, [intraday, locale, zone]);
 
   /* (re)create series when the drawing kind or volume visibility changes */
   useEffect(() => {
@@ -221,7 +259,22 @@ export function PriceChart({
     }
     // Series objects must be rebuilt before data can be pushed into them.
     lastRenderedKey.current = '';
-  }, [kind, showVolume, palette, intraday, hasSeries, zone, locale]);
+    const main = mainRef.current;
+    const volume = volumeRef.current;
+    const current = responseRef.current;
+    if (current && main && current.bars.length) {
+      const offsetMinutes = 0;
+      const daily = !isIntraday(current.interval);
+      const key = `${current.instrumentId}|${current.range}|${current.interval}|${kind}`;
+      if (key !== lastRenderedKey.current) {
+        main.setData(buildMainData(current.bars, kind, daily, offsetMinutes) as never);
+        if (volume) volume.setData(buildVolumeData(current.bars, daily, offsetMinutes, palette) as never);
+        lastRenderedKey.current = key;
+        lastBarTime.current = current.bars.at(-1)?.time ?? 0;
+        chart.timeScale().fitContent();
+      }
+    }
+  }, [kind, showVolume, palette]);
 
   /* data */
   useEffect(() => {
@@ -292,58 +345,86 @@ export function PriceChart({
         </div>
       </header>
 
-      {loading && !series ? (
-        <div className="flex items-center justify-center border border-line bg-surface" style={{ height }}>
-          <Spinner label={locale === 'zh' ? '加载历史数据…' : 'Loading history…'} />
-        </div>
-      ) : error && !series ? (
-        <ErrorState
-          title={locale === 'zh' ? '历史数据不可用' : 'History unavailable'}
-          body={error}
-          onRetry={onRetry}
+      {series ? (
+        <ChartLegend
+          legend={legend}
+          lastBar={lastBar}
+          series={series}
+          zone={zone}
+          intraday={intraday}
+          locale={locale}
+          currency={instrument?.currency ?? ''}
         />
-      ) : !series ? (
-        <div className="border border-line bg-surface">
-          <EmptyState
-            title={locale === 'zh' ? '没有可用的历史序列' : 'No historical series available'}
-            body={
-              locale === 'zh'
-                ? '已连接的数据源未提供该证券的历史数据。TomTrader 不会用模拟数据填补空白。'
-                : 'The connected providers do not return history for this instrument. TomTrader will not fill the gap with simulated data.'
-            }
-          />
-        </div>
       ) : (
-        <>
-          <ChartLegend
-            legend={legend}
-            lastBar={lastBar}
-            series={series}
-            zone={zone}
-            intraday={intraday}
-            locale={locale}
-            currency={instrument?.currency ?? ''}
-          />
-          <div
-            ref={hostRef}
-            className="chart-host border border-line bg-surface"
-            style={{ height }}
-            role="img"
-            aria-label={`${instrument?.displaySymbol ?? ''} ${range} chart, ${series.bars.length} bars`}
-          />
-          <p className="text-[10.5px] leading-relaxed text-ink-faint">
-            {series.meta.provider} · {tierLabel(locale, series.meta.tier)} · {locale === 'zh' ? '末根' : 'Last bar'} {series.meta.lastBarAt === null ? '—' : formatBarTime(series.meta.lastBarAt, zone, locale, intraday)} · {tZoneNote(locale, zone)} · {series.bars.length} {locale === 'zh' ? '根' : 'bars'} · {tAdjustment(locale, series)}
-            {response?.issue === 'refresh-failed' ? (
-              <span className="ml-2 text-[var(--t-warn)]">{locale === 'zh' ? '刷新失败，显示最后存储的序列' : 'refresh failed — last stored series'}</span>
-            ) : null}
-          </p>
-        </>
+        <div className="flex min-h-[30px] items-center rounded-[var(--t-radius-sm)] border border-line bg-surface px-3 py-1.5 text-[11px] text-ink-faint">
+          {loading ? (locale === 'zh' ? '正在加载历史数据…' : 'Loading history…') : locale === 'zh' ? '暂无历史数据' : 'No historical data yet'}
+        </div>
       )}
+      <div className="relative">
+        <div
+          ref={hostRef}
+          className="chart-host border border-line bg-surface"
+          style={{ height }}
+          role="img"
+          aria-label={series ? `${instrument?.displaySymbol ?? ''} ${series.range} chart, ${series.bars.length} bars` : `${instrument?.displaySymbol ?? ''} chart`}
+        />
+        {series && loading ? (
+          <div
+            data-testid="chart-updating"
+            className="pointer-events-none absolute right-2 top-2 flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2 py-0.5 text-[10.5px] text-ink-muted shadow-sm backdrop-blur"
+          >
+            <span className="h-2 w-2 animate-spin rounded-full border border-line-strong border-t-accent" aria-hidden />
+            {locale === 'zh' ? '更新中…' : 'Updating…'}
+          </div>
+        ) : null}
+        {!series && loading ? (
+          <div className="absolute inset-0 flex items-center justify-center border border-line bg-surface">
+            <Spinner label={locale === 'zh' ? '加载历史数据…' : 'Loading history…'} />
+          </div>
+        ) : null}
+        {!series && !loading && error ? (
+          <div className="absolute inset-0 flex items-center justify-center border border-line bg-surface">
+            <ErrorState
+              title={locale === 'zh' ? '历史数据不可用' : 'History unavailable'}
+              body={error}
+              onRetry={onRetry}
+            />
+          </div>
+        ) : null}
+        {!series && !loading && !error ? (
+          <div className="absolute inset-0 flex items-center justify-center border border-line bg-surface">
+            <EmptyState
+              title={locale === 'zh' ? '没有可用的历史序列' : 'No historical series available'}
+              body={
+                locale === 'zh'
+                  ? '已连接的数据源未提供该证券的历史数据。TomTrader 不会用模拟数据填补空白。'
+                  : 'The connected providers do not return history for this instrument. TomTrader will not fill the gap with simulated data.'
+              }
+            />
+          </div>
+        ) : null}
+      </div>
+      {series ? (
+        <p className="text-[10.5px] leading-relaxed text-ink-faint">
+          {series.meta.provider} · {tierLabel(locale, series.meta.tier)} · {locale === 'zh' ? '末根' : 'Last bar'} {series.meta.lastBarAt === null ? '—' : formatBarTime(series.meta.lastBarAt, zone, locale, intraday)} · {tZoneNote(locale, zone)} · {series.bars.length} {locale === 'zh' ? '根' : 'bars'} · {tAdjustment(locale, series)}
+          {response?.issue === 'refresh-failed' ? (
+            <span className="ml-2 text-[var(--t-warn)]">{locale === 'zh' ? '刷新失败，显示最后存储的序列' : 'refresh failed — last stored series'}</span>
+          ) : null}
+        </p>
+      ) : null}
     </section>
   );
 }
 
 /* ------------------------------------------------------------------ points */
+
+/** Formatters are built once per locale/zone instead of once per tick mark. */
+function makeTickMarkFormatter(locale: 'en' | 'zh', zone: string) {
+  const code = locale === 'zh' ? 'zh-CN' : 'en-GB';
+  const dateFmt = new Intl.DateTimeFormat(code, { timeZone: zone, month: 'short', day: 'numeric' });
+  const timeFmt = new Intl.DateTimeFormat(code, { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false });
+  return (time: Time, type: TickMarkType) => (type <= 2 ? dateFmt : timeFmt).format(businessToSeconds(time) * 1000);
+}
 
 interface LegendState {
   time?: number;

@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-context';
 import { useInterest } from '@/lib/useInterest';
 import { ALL_INDEX_IDS } from '@/server/instruments';
 import { useLive } from '@/stores/live';
-import { useMemo,useState } from 'react';
+import { memo,useMemo,useState } from 'react';
 
 /**
  * The tape. It is the most characteristic surface of a market terminal, so it
@@ -46,7 +46,7 @@ export function TickerTape() {
   );
 }
 
-function TapeItem({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useLive.getState>['snapshots'][string]> }) {
+const TapeItem = memo(function TapeItem({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useLive.getState>['snapshots'][string]> }) {
   const { locale } = useI18n();
   const quote = snapshot.quote;
   if (!quote || !Number.isFinite(quote.last)) return null;
@@ -62,4 +62,4 @@ function TapeItem({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useLiv
       </span>
     </span>
   );
-}
+});

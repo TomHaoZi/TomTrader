@@ -42,7 +42,7 @@ export function StockDetail({
   const refreshPolicy = usePrefs((s) => s.refreshPolicy);
   const [range, setRange] = useState<BarRange>('3M');
   const [pickOpen, setPickOpen] = useState(false);
-  const snapshots = useLive((s) => s.snapshots);
+  const live = useLive((s) => s.snapshots[instrumentId]);
   const groups = useUserData((s) => s.groups);
   const addSymbol = useUserData((s) => s.addSymbol);
   const activeGroupId = useUserData((s) => s.activeGroupId);
@@ -54,6 +54,7 @@ export function StockDetail({
   const bars = useAsync(
     useCallback(async () => (await api.bars(instrumentId, range)).data as BarsResponse | null, [instrumentId, range]),
     [instrumentId, range],
+    { keepData: true },
   );
 
   const reloadDetail = detail.reload;
@@ -66,18 +67,19 @@ export function StockDetail({
   }, [detail.data, reloadDetail, refreshPolicy]);
 
   const reloadBars = bars.reload;
+  const barInterval = bars.data?.series?.interval ?? '';
+  const barsRefreshMs = barInterval === '1m' || barInterval === '5m' || barInterval === '15m' || barInterval === '1h' ? 15_000 : 60_000;
   useEffect(() => {
     if (refreshPolicy === 'off') return;
-    const timer = setInterval(() => { if (!document.hidden) reloadBars(); }, 60_000);
+    const timer = setInterval(() => { if (!document.hidden) reloadBars(); }, barsRefreshMs);
     const catchUp = () => { if (!document.hidden) reloadBars(); };
     document.addEventListener('visibilitychange', catchUp);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', catchUp); };
-  }, [reloadBars, refreshPolicy, instrumentId, range]);
+  }, [reloadBars, refreshPolicy, instrumentId, range, barsRefreshMs]);
 
   useInterest([instrumentId]);
 
   const instrument = detail.data?.instrument ?? null;
-  const live = snapshots[instrumentId];
   const snapshot = live ?? detail.data?.snapshot ?? null;
   const quote = snapshot?.quote ?? null;
   const meta = detail.data?.metadata ?? null;

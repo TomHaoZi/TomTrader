@@ -92,8 +92,8 @@ export class EastmoneyProvider implements MarketDataProvider {
     if (wanted.length === 0) return ok([]);
 
     const out: Quote[] = [];
-    for (let start = 0; start < wanted.length; start += 50) {
-      const chunk = wanted.slice(start, start + 50);
+    for (let start = 0; start < wanted.length; start += 100) {
+      const chunk = wanted.slice(start, start + 100);
       const res = await fetchJson<{ data?: { diff?: EmRow[] | Record<string, EmRow> } }>(ULIST, {
         query: {
           fltt: 2,

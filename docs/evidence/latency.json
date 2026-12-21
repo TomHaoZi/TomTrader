@@ -1,0 +1,84 @@
+{
+  "recordedAt": "2026-12-21T00:48:23.061Z",
+  "node": "v22.23.3",
+  "base": "http://127.0.0.1:3100",
+  "mode": "reads + simulated paper orders (no reset)",
+  "note": "Local HTTP probe against the running app. Market order checks place one simulated Tom Account fill; run against an isolated TOMTRADER_DB. Values are what real providers returned at probe time, not guarantees.",
+  "checks": {
+    "streamFirstQuote": {
+      "status": 200,
+      "firstFrameMs": 55,
+      "symbol": "AAPL",
+      "last": 337.76,
+      "provider": "eastmoney",
+      "quality": "cached",
+      "exchangeTimestamp": 1797627600,
+      "receivedAt": 1797814044234,
+      "serverFrameAt": 1797814102990
+    },
+    "quotesAwait": {
+      "samplesMs": [
+        7.6,
+        5.4,
+        3.7,
+        4.2,
+        6
+      ],
+      "firstResponse": [
+        {
+          "id": "equity:US:AAPL",
+          "symbol": "AAPL",
+          "last": 337.76,
+          "provider": "eastmoney",
+          "quality": "cached"
+        },
+        {
+          "id": "equity:CN:600519",
+          "symbol": "600519",
+          "last": 1516.44,
+          "provider": "tencent",
+          "quality": "cached"
+        },
+        {
+          "id": "index:US:^GSPC",
+          "symbol": "^GSPC",
+          "last": 7301.33,
+          "provider": "eastmoney",
+          "quality": "cached"
+        }
+      ]
+    },
+    "paperSummaryGet": {
+      "samplesMs": [
+        5.8,
+        5.1,
+        7.5,
+        4.4,
+        3.4
+      ],
+      "initial": {
+        "account": "Tom Account",
+        "equityBase": 1161991.2434218696
+      }
+    },
+    "paperMarketOrder": {
+      "ms": 6.9,
+      "ok": true,
+      "status": "filled",
+      "fillPrice": 337.76,
+      "fillSource": {
+        "provider": "eastmoney",
+        "exchangeTimestamp": 1797627600,
+        "receivedAt": 1797814044234,
+        "quality": "cached"
+      },
+      "code": null
+    },
+    "paperLimitAndCancel": {
+      "placeMs": 4.2,
+      "placeStatus": "open",
+      "cancelMs": 3.6,
+      "cancelOk": true
+    }
+  }
+}

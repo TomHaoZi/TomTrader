@@ -15,8 +15,7 @@ export function DemoBanner() {
   const [personal, setPersonal] = useState(false);
   const [needsProvider, setNeedsProvider] = useState(false);
   const [demo, setDemo] = useState(false);
-  const snapshots = useLive((s) => s.snapshots);
-  const anyDemoSnapshot = Object.values(snapshots).some((s) => s.quote?.provider === 'demo' || s.quote?.quality === 'demo');
+  const anyDemoSnapshot = useLive((s) => Object.values(s.snapshots).some((x) => x.quote?.provider === 'demo' || x.quote?.quality === 'demo'));
 
   useEffect(() => {
     let cancelled = false;

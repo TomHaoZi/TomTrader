@@ -280,7 +280,7 @@ export const StampLine = memo(function StampLine({
   );
 });
 
-export function Sparkline({
+export const Sparkline = memo(function Sparkline({
   values,
   direction,
   width = 76,
@@ -320,7 +320,7 @@ export function Sparkline({
       <circle cx={path.lastX} cy={path.lastY} r={1.5} fill={color} />
     </svg>
   );
-}
+});
 
 /** Link to a detail page using the stable instrument id, never a bare ticker. */
 export function InstrumentLink({

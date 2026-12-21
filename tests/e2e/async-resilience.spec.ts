@@ -13,8 +13,12 @@ test('changing chart range cannot relabel old bars while the new response is pen
   try {
     await page.getByRole('button', { name: '1Y', exact: true }).click();
     await expect(page.getByRole('button', { name: '1Y', exact: true })).toHaveAttribute('aria-current', 'true');
-    await expect(page.locator('.chart-host')).toHaveCount(0);
+    // The previous chart stays on screen (no flash) but is never relabelled as
+    // the pending range; an updating pill tells the user a fetch is in flight.
+    await expect(page.locator('.chart-host')).toHaveAttribute('aria-label', / 3M chart,/);
+    await expect(page.locator('[data-testid="chart-updating"]')).toBeVisible();
   } finally { release(); }
   await expect(page.locator('.chart-host')).toHaveAttribute('aria-label', / 1Y chart,/);
+  await expect(page.locator('[data-testid="chart-updating"]')).toHaveCount(0);
   await expect(page.locator('.chart-host canvas').first()).toBeVisible();
 });

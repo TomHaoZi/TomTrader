@@ -11,9 +11,10 @@ import type { PriceAlert } from './types';
  * pipeline is a venue-aware poller that pushes to browsers over SSE. That is
  * an honest substitute *only if* the cadence respects the feed:
  *
- *  - instruments whose venue is in session are polled, at 8s for Eastmoney
- *    (China) and 15s for Yahoo, which keeps us far inside any plausible
- *    per-IP allowance because one request covers the whole batch for a feed;
+ *  - instruments whose venue is in session are polled, at 3s for China/HK
+ *    feeds and 5s for other feeds while open, which keeps us inside the
+ *    per-host pacing policy because one request covers the whole batch for a
+ *    feed;
  *  - instruments whose venue is closed are polled once on attach and then
  *    left alone — showing a Friday close on Saturday does not need 4 polls a
  *    minute;
@@ -64,7 +65,7 @@ function hub(): Hub {
       last: new Map(),
       timer: null,
       heartbeat: null,
-      intervalMs: 15_000,
+      intervalMs: 5_000,
       running: false,
       lastRefreshAt: null,
       lastErrorAt: null,
@@ -127,7 +128,7 @@ export function subscribe(clientId: string, ids: string[]): { added: string[]; t
   for (const id of client.pendingReplay) if (!wanted.has(id)) client.pendingReplay.delete(id);
   startLoop();
   // A subscription that arrives right after attach used to wait for the next
-  // scheduled tick — up to 15 seconds of blank cells. Ask for a pass now.
+  // scheduled tick. Ask for a pass now (coalesced over 25ms).
   if (added.length) requestImmediateTick();
   return { added, total: union().length };
 }
@@ -136,7 +137,7 @@ let immediateTick: ReturnType<typeof setTimeout> | null = null;
 
 /**
  * Coalesces a burst of subscription changes (a page mounting twelve rows) into
- * a single refresh 60ms later, so the first frame lands immediately without
+ * a single refresh 25ms later, so the first frame lands immediately without
  * issuing one vendor call per row.
  */
 function requestImmediateTick(): void {
@@ -144,7 +145,7 @@ function requestImmediateTick(): void {
   immediateTick = setTimeout(() => {
     immediateTick = null;
     void tick('schedule');
-  }, 60);
+  }, 25);
 }
 
 export function setPaused(clientId: string, paused: boolean): void {
@@ -211,11 +212,11 @@ function startLoop(): void {
   if (loopStarted && h.timer) return;
   loopStarted = true;
   releaseRefreshListener ??= onQuotesRefreshed(() => { if (hub().clients.size) requestImmediateTick(); });
-  schedule(15_000);
+  schedule(5_000);
   void tick('attach');
 
-  h.timer = setInterval(() => void tick('schedule'), 15_000);
-  h.intervalMs = 15_000;
+  h.timer = setInterval(() => void tick('schedule'), 5_000);
+  h.intervalMs = 5_000;
 
   // Heartbeat keeps intermediaries from idling the stream and lets the client
   // detect a dead connection quickly.
@@ -258,8 +259,12 @@ export function desiredInterval(ids: string[], now = Date.now()): number {
       else otherOpen = true;
     }
   }
-  if (!cnOpen && !otherOpen) return Math.max(250, untilNextOpen);
-  if (cnOpen && !otherOpen) return TTL.quoteOpenCn;
+  // Nothing open: wake at the next venue open (bounded so a multi-day weekend
+  // never overflows a timer) or at most once a minute to re-check venue state.
+  if (!cnOpen && !otherOpen) return Math.max(250, Math.min(untilNextOpen, 60_000));
+  // If any China/Hong Kong venue is trading prefer the faster CN cadence even
+  // when another region is open at the same time.
+  if (cnOpen) return Math.min(TTL.quoteOpenCn, TTL.quoteOpen);
   return TTL.quoteOpen;
 }
 

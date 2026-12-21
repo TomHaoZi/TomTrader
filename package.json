@@ -30,6 +30,7 @@
     "verify:universe": "tsx tools/verify-universe.mts",
     "verify:calendar": "tsx tools/verify-calendar.mts",
     "bench": "tsx tools/bench.mts",
+    "measure:latency": "tsx tools/measure-latency.mts",
     "verify:free-feeds": "tsx tools/verify-free-feeds.mts",
     "verify:ths": "tsx tools/verify-ths.mts"
   },

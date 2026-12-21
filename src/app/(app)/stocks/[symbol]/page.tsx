@@ -30,7 +30,7 @@ export default async function StockRoute({ params }: { params: Promise<{ symbol:
 
   const direct = token.includes(':') ? resolveInstrument(token) : null;
   if (direct) {
-    return <StockDetail instrumentId={direct.id} />;
+    return <StockDetail key={direct.id} instrumentId={direct.id} />;
   }
 
   const { search } = await import('@/server/service');
@@ -39,6 +39,6 @@ export default async function StockRoute({ params }: { params: Promise<{ symbol:
   const candidates = exact.length ? exact : result.results;
 
   if (candidates.length === 0) notFound();
-  if (candidates.length > 1) return <StockDetail instrumentId={candidates[0].instrument.id} candidates={candidates.map((c) => c.instrument)} />;
-  return <StockDetail instrumentId={candidates[0].instrument.id} />;
+  if (candidates.length > 1) return <StockDetail key={candidates[0].instrument.id} instrumentId={candidates[0].instrument.id} candidates={candidates.map((c) => c.instrument)} />;
+  return <StockDetail key={candidates[0].instrument.id} instrumentId={candidates[0].instrument.id} />;
 }

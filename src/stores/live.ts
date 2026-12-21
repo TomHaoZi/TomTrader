@@ -60,13 +60,20 @@ export const useLive = create<LiveState>((set, get) => ({
 
   primeSnapshots: (snapshots) =>
     set((state) => {
-      const next = { ...state.snapshots };
+      let changed = false;
+      const next: Record<string, QuoteSnapshot> = { ...state.snapshots };
       for (const s of snapshots) {
         const before = next[s.instrument.id];
         if (before?.quote && (!s.quote || before.quote.receivedAt > s.quote.receivedAt)) continue;
-        next[s.instrument.id] = { ...s, sparkline: s.sparkline ?? before?.sparkline };
+        // Keep the previous object identity when nothing user-visible moved:
+        // per-instrument selectors then skip re-rendering completely.
+        const instrument = before && sameInstrument(before.instrument, s.instrument) ? before.instrument : s.instrument;
+        const merged: QuoteSnapshot = { ...s, instrument, sparkline: s.sparkline ?? before?.sparkline };
+        if (before && sameSnapshot(before, merged)) continue;
+        next[s.instrument.id] = merged;
+        changed = true;
       }
-      return { snapshots: next };
+      return changed ? { snapshots: next } : {};
     }),
 
   init: () => {
@@ -153,7 +160,9 @@ function activeIds(): string[] {
 
 function flushSubscriptions(): void {
   if (pendingFlush) clearTimeout(pendingFlush);
-  // Coalesce subscription churn from a route change into one POST.
+  // Coalesce subscription churn from a route change into one POST, but keep
+  // the window short: this POST is what puts new symbols on the server's poll
+  // set, so every millisecond here is first-frame latency.
   pendingFlush = setTimeout(() => {
     pendingFlush = null;
     const ids = activeIds();
@@ -163,7 +172,75 @@ function flushSubscriptions(): void {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ client: clientId, ids }),
     }).catch(() => undefined);
-  }, 120);
+  }, 40);
+}
+
+/**
+ * Coalesce quote frames that arrive within one animation frame into a single
+ * store write / React render. A refresh that touches a whole watchlist used to
+ * fire one setState per frame message; this turns it into one commit.
+ */
+let queuedQuotes: QuoteSnapshot[] = [];
+let queuedFlush: number | ReturnType<typeof setTimeout> | null = null;
+function queueSnapshots(quotes: QuoteSnapshot[]): void {
+  if (!quotes.length) return;
+  queuedQuotes.push(...quotes);
+  if (queuedFlush !== null) return;
+  const run = () => {
+    queuedFlush = null;
+    const batch = queuedQuotes;
+    queuedQuotes = [];
+    if (batch.length) useLive.getState().primeSnapshots(batch);
+  };
+  if (typeof requestAnimationFrame === 'function') queuedFlush = requestAnimationFrame(run);
+  else queuedFlush = setTimeout(run, 16);
+}
+
+function sameInstrument(a: QuoteSnapshot['instrument'], b: QuoteSnapshot['instrument']): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id && a.displaySymbol === b.displaySymbol && a.name === b.name && a.nameZh === b.nameZh &&
+    a.assetType === b.assetType && a.market === b.market && a.exchange === b.exchange &&
+    a.currency === b.currency && a.sector === b.sector && a.industry === b.industry && a.marketCap === b.marketCap
+  );
+}
+
+function sameSnapshot(a: QuoteSnapshot, b: QuoteSnapshot): boolean {
+  if (a.status.state !== b.status.state || a.status.reason !== b.status.reason || a.status.isHalfDay !== b.status.isHalfDay) return false;
+  if ((a.issue?.reason ?? null) !== (b.issue?.reason ?? null)) return false;
+  if ((a.issue?.message ?? null) !== (b.issue?.message ?? null)) return false;
+  if (!sameInstrument(a.instrument, b.instrument)) return false;
+  const qa = a.quote;
+  const qb = b.quote;
+  if (Boolean(qa) !== Boolean(qb)) return false;
+  if (qa && qb) {
+    if (
+      qa.receivedAt !== qb.receivedAt ||
+      qa.last !== qb.last ||
+      qa.previousClose !== qb.previousClose ||
+      qa.change !== qb.change ||
+      qa.changePercent !== qb.changePercent ||
+      qa.dayHigh !== qb.dayHigh ||
+      qa.dayLow !== qb.dayLow ||
+      qa.open !== qb.open ||
+      qa.volume !== qb.volume ||
+      qa.quality !== qb.quality ||
+      qa.provider !== qb.provider ||
+      qa.tier !== qb.tier ||
+      qa.exchangeTimestamp !== qb.exchangeTimestamp ||
+      qa.session !== qb.session ||
+      qa.currency !== qb.currency ||
+      qa.marketCap !== qb.marketCap ||
+      qa.vendorName !== qb.vendorName
+    ) return false;
+  }
+  if (b.sparkline !== a.sparkline) {
+    const xs = a.sparkline;
+    const ys = b.sparkline;
+    if (Boolean(xs) !== Boolean(ys)) return false;
+    if (xs && ys && (xs.length !== ys.length || xs.some((v, i) => v !== ys[i]))) return false;
+  }
+  return true;
 }
 
 function connect(): void {
@@ -200,7 +277,7 @@ function connect(): void {
       return;
     }
     if (frame.type === 'quotes' && frame.quotes) {
-      useLive.getState().primeSnapshots(frame.quotes);
+      queueSnapshots(frame.quotes);
     } else if (frame.type === 'alert' && frame.alerts) {
       useLive.setState((state) => ({ alerts: [...frame.alerts!, ...state.alerts].slice(0, 40) }));
       void showNotification(frame.alerts);

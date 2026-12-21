@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n-context';
 import { useInterest } from '@/lib/useInterest';
 import { buildClock } from '@/server/clockClient';
 import { EXCHANGES } from '@/server/exchanges';
+import { ALL_INDEX_IDS } from '@/server/instruments';
 import type { QuoteSnapshot } from '@/shared/api';
 import { useLive } from '@/stores/live';
 import { usePrefs } from '@/stores/prefs';
@@ -182,36 +183,48 @@ const HEADLINE_BY_EXCHANGE: Partial<Record<string, string>> = {
 function PanelMarket({ now, locale, t }: { now: number | null; locale: 'en' | 'zh'; t: (k: StringKey, vars?: Record<string, string | number>) => string }) {
   const at = now ?? 0;
   const rows = useMemo(() => buildClock(at), [at]);
-  const snapshots = useLive((s) => s.snapshots);
-  const indexIds = Object.keys(snapshots).filter((id) => snapshots[id]?.instrument.assetType === 'index');
-  useInterest(indexIds.slice(0, 30));
+  useInterest(ALL_INDEX_IDS.slice(0, 30));
 
   return (
     <div>
-      {rows.map((row) => {
-        const headlineId = HEADLINE_BY_EXCHANGE[row.exchange];
-        const headline = headlineId ? snapshots[headlineId] : null;
-        return (
-          <div key={row.exchange} className="border-b border-line-faint px-2.5 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[12px] font-medium text-ink">{locale === 'zh' ? EXCHANGES[row.exchange].nameZh : EXCHANGES[row.exchange].name}</span>
-              <StateBadge status={{ state: row.state, reason: row.reason, isHalfDay: false }} />
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-              <span className="num">{new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { timeZone: EXCHANGES[row.exchange].timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(at)}</span>
-              {headline ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="num">{PriceTextValue(headline)}</span>
-                  <ChangeText snapshot={headline} size="xs" showGlyph={false} />
-                </span>
-              ) : (
-                <span className="text-ink-faint">{t('common.unknown')}</span>
-              )}
-            </div>
-          </div>
-        );
-      })}
+      {rows.map((row) => (
+        <MarketRow key={row.exchange} row={row} at={at} locale={locale} t={t} />
+      ))}
       <p className="px-2.5 py-2 text-[10.5px] leading-relaxed text-ink-faint">{t('markets.confidenceNote' as never)}</p>
+    </div>
+  );
+}
+
+function MarketRow({
+  row,
+  at,
+  locale,
+  t,
+}: {
+  row: ReturnType<typeof buildClock>[number];
+  at: number;
+  locale: 'en' | 'zh';
+  t: (k: StringKey, vars?: Record<string, string | number>) => string;
+}) {
+  const headlineId = HEADLINE_BY_EXCHANGE[row.exchange];
+  const headline = useLive((s) => (headlineId ? s.snapshots[headlineId] : undefined));
+  return (
+    <div className="border-b border-line-faint px-2.5 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-[12px] font-medium text-ink">{locale === 'zh' ? EXCHANGES[row.exchange].nameZh : EXCHANGES[row.exchange].name}</span>
+        <StateBadge status={{ state: row.state, reason: row.reason, isHalfDay: false }} />
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <span className="num">{new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { timeZone: EXCHANGES[row.exchange].timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(at)}</span>
+        {headline ? (
+          <span className="flex items-center gap-1.5">
+            <span className="num">{PriceTextValue(headline)}</span>
+            <ChangeText snapshot={headline} size="xs" showGlyph={false} />
+          </span>
+        ) : (
+          <span className="text-ink-faint">{t('common.unknown')}</span>
+        )}
+      </div>
     </div>
   );
 }
