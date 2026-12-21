@@ -22,4 +22,4 @@ User asked for: comprehensively optimize all interactions to be extremely smooth
 ## Open / next
 - Open-market tick cadence (CN/HK 3 s, US 5 s) and vendor delay remain unverified against an open exchange session; the UI keeps honest Delayed/Cached/unverified labels. Consider re-running `npm run verify:free-feeds` / `npm run measure:latency` during CN or US trading hours.
 - Official keyed `hithink` adapter still not live-tested (no key configured).
-- macOS release (`macos-1.0.1-rc.2`) predates these changes; rebuild/re-upload only if requested.
+- macOS release: built `TomTrader-1.0.1-rc.3-mac-arm64.dmg` / `.zip` from commit `33758d6`, installed-from-DMG smoke passed (13 checks), checksums/manifest verified (ad-hoc signed, not notarized), and published as GitHub release `macos-1.0.1-rc.3` (latest) with 4 assets. The older `macos-1.0.1-rc.2` release remains available but predates these changes.
