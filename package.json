@@ -1,6 +1,6 @@
 {
   "name": "tomtrader",
-  "version": "1.0.1-rc.2",
+  "version": "1.0.1-rc.3",
   "private": true,
   "description": "TomTrader — Global Markets, One View. Local-first market observation terminal.",
   "main": "desktop/main.cjs",
