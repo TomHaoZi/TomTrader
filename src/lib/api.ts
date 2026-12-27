@@ -28,25 +28,50 @@ export interface ApiResult<T> {
   error: string | null;
   /** True when the payload itself reported a problem (partial data, stale feed). */
   degraded: boolean;
+  /**
+   * HTTP status (null for network failures/timeouts). The detail route once
+   * wrapped a 404 body in a 200 and clients trusted the body alone
+   * (device audit, 2026-12-22) — status now travels with every result so
+   * pages can pick the honest localized error phrase, not a raw wire string.
+   */
+  status: number | null;
+}
+
+/** Error that carries the HTTP status through `useAsync`. */
+export class ApiError extends Error {
+  readonly status: number | null;
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function request<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<ApiResult<T>> {
   const ac = new AbortController();
   const timeout = setTimeout(() => ac.abort(), init.timeoutMs ?? 20_000);
+  // A caller's own cancellation (a superseded search) must not wait for the
+  // timeout, so an external signal is forwarded to the same controller.
+  const external = init.signal;
+  const forward = () => ac.abort();
+  if (external) {
+    if (external.aborted) ac.abort();
+    else external.addEventListener('abort', forward, { once: true });
+  }
   try {
     const res = await fetch(path, { ...init, signal: ac.signal, cache: 'no-store' });
     if (!res.ok) {
       const body = await res.json().catch(() => null) as { error?: string } | null;
-      return { data: null, error: body?.error ?? `HTTP ${res.status} on ${path}`, degraded: false };
+      return { data: null, error: body?.error ?? `HTTP ${res.status} on ${path}`, degraded: false, status: res.status };
     }
     const body = (await res.json()) as T & { error?: string };
     const degraded = Boolean(body && typeof body === 'object' && 'error' in body && (body as { error?: string }).error);
-    return { data: body, error: degraded ? String((body as { error?: string }).error) : null, degraded };
+    return { data: body, error: degraded ? String((body as { error?: string }).error) : null, degraded, status: 200 };
   } catch (e) {
     const aborted = (e as Error)?.name === 'AbortError';
-    return { data: null, error: aborted ? `request timed out: ${path}` : String((e as Error)?.message ?? e), degraded: false };
+    return { data: null, error: aborted ? `request timed out: ${path}` : String((e as Error)?.message ?? e), degraded: false, status: null };
   } finally {
     clearTimeout(timeout);
+    external?.removeEventListener('abort', forward);
   }
 }
 
@@ -70,7 +95,7 @@ export const api = {
 
   sparklines: (ids: string[]) => request<{ series: Record<string, number[] | null> }>(`/api/sparkline?ids=${encodeURIComponent(ids.join(','))}`),
 
-  search: (q: string) => request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`),
+  search: (q: string, signal?: AbortSignal) => request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`, signal ? { signal } : {}),
 
   resolve: (symbol: string, market?: string) =>
     request<{ id: string | null; candidates: string[] }>(
@@ -121,6 +146,13 @@ export const api = {
       recentEvents: { ts: number; provider: string; op: string; outcome: string; detail: string | null }[];
       generatedAt: number;
     }>('/api/status'),
+
+  statusRetry: (provider: string) =>
+    request<{ ok: boolean; gates: number; hosts: number }>('/api/status', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'retry', provider }),
+    }),
 
   watchlist: {
     get: () => request<{ groups: WatchlistGroup[]; snapshots: QuoteSnapshot[] }>('/api/watchlist'),

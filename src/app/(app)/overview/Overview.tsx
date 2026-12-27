@@ -4,18 +4,20 @@ import { HeatmapTreemap } from '@/components/charts/Treemap';
 import { NewsList } from '@/components/NewsList';
 import { Block,Page } from '@/components/Page';
 import { ChangeText,PriceText,QualityBadge,QuoteBoardRow,Sparkline,StampLine,displayName } from '@/components/quote';
-import { Button,ErrorState,SectionHeader,Spinner } from '@/components/ui';
+import { Button,ErrorState,SectionHeader,Skeleton,SkeletonGrid } from '@/components/ui';
 import { api } from '@/lib/api';
 import { directionOf } from '@/lib/format';
-import { useNow } from '@/lib/hooks';
+import { useNow,useShortcutHint } from '@/lib/hooks';
 import { marketName } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
+import { paintSnapshot } from '@/lib/paintSnapshot';
 import { useAsync } from '@/lib/useAsync';
 import { useInterest } from '@/lib/useInterest';
 import { buildClock } from '@/server/clockClient';
 import { EXCHANGES } from '@/server/exchanges';
 import { ALL_INDEX_IDS } from '@/server/instruments';
 import type { HeatmapResponse,MoversResponse,OverviewResponse,QuoteSnapshot } from '@/shared/api';
+import { isServedFromCache,refreshingSources,respondingSources } from '@/shared/api';
 import { useLive } from '@/stores/live';
 import { useUserData } from '@/stores/userdata';
 import { RefreshCw } from 'lucide-react';
@@ -30,6 +32,10 @@ import { memo,useCallback,useMemo } from 'react';
 export function Overview() {
   const { t, locale, zoneOf } = useI18n();
   const snapshots = useLive((s) => s.snapshots);
+  // The first paint is answered from cache and refreshed in the background, so
+  // the sources it names are whatever the process knew before it started. The
+  // stream's state frames carry what it knows now; those win when they exist.
+  const liveSources = useLive((s) => s.sources);
   const mode = 'stale' as const;
   // Three independent requests, deliberately not a Promise.all: one slow panel
   // (a heatmap rebuilding 30 histories) must not hold the index board hostage.
@@ -49,19 +55,29 @@ export function Overview() {
     };
   }, [data, snapshots]);
 
+  // The banner describes what is on screen now, not what the first response
+  // looked like: a live frame that repaints the board must clear it.
+  const servedFromCache = useMemo(
+    () => (merged ? isServedFromCache([...merged.groups.flatMap((g) => g.snapshots), ...merged.commodities, ...merged.currencies]) : false),
+    [merged],
+  );
+
   useInterest(ALL_INDEX_IDS);
 
   const generatedAt = merged?.generatedAt ?? 0;
   const clockAt = useNow(30_000) ?? generatedAt;
   const openCount = merged ? countOpen(merged) : 0;
   const totalVenues = merged ? countVenues(merged) : 0;
+  const responding = respondingSources(liveSources ?? merged?.sources);
+  const refreshing = refreshingSources(liveSources ?? merged?.sources);
+  const coolingSources = (liveSources ?? merged?.sources ?? []).filter((s) => s.cooling).length;
 
   return (
     <Page
       title={t('overview.title')}
       subtitle={
         !merged ? (
-          <Spinner label={t('common.loading')} />
+          <span data-skeleton role="status" aria-label={t('common.loading')} className="sk-shimmer inline-block h-3 w-44 rounded align-middle" />
         ) : (
           <>
             {t('overview.subtitle', {
@@ -69,7 +85,11 @@ export function Overview() {
               total: totalVenues,
               at: new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', { timeZone: zoneOf(), hour: '2-digit', minute: '2-digit', hour12: locale === 'en' }).format(generatedAt),
             })}
-            {merged?.servedFromCache ? <span className="ml-2 text-[var(--t-warn)]">{t('overview.servedFromCache')}</span> : null}
+            {servedFromCache ? (
+              <span className="ml-2 text-[var(--t-warn)]">
+                {t(responding === 0 ? 'overview.servedFromCacheNoSource' : refreshing === 0 ? 'overview.servedFromCacheCooling' : 'overview.servedFromCache')}
+              </span>
+            ) : null}
           </>
         )
       }
@@ -85,7 +105,18 @@ export function Overview() {
         <ErrorState title={t('common.error')} body={`${t('common.errorBody')} (${load.error})`} onRetry={load.reload} />
       ) : null}
 
-      {merged ? <div className="tt-card grid grid-cols-2 divide-x divide-line overflow-hidden sm:grid-cols-4" aria-label={locale === 'zh' ? '全球指数速览' : 'Global index snapshot'}>
+      {!merged && !load.error ? (
+        <div className="space-y-3" data-overview-skeleton>
+          <div className="tt-card grid grid-cols-2 divide-x divide-line overflow-hidden sm:grid-cols-4">
+            {[0, 1, 2, 3].map((k) => <Skeleton key={k} rows={3} className="px-4 py-3" />)}
+          </div>
+          <SkeletonGrid tiles={8} />
+          <div className="grid gap-0 md:grid-cols-3">
+            {[0, 1, 2].map((k) => <Skeleton key={k} rows={5} className="md:border-r md:first:border-r-0" />)}
+          </div>
+        </div>
+      ) : null}
+      {merged ? <div className="layer-in tt-card grid grid-cols-2 divide-x divide-line overflow-hidden sm:grid-cols-4" aria-label={locale === 'zh' ? '全球指数速览' : 'Global index snapshot'}>
         {merged.groups.slice(0, 8).map((group) => {
           const snap = group.snapshots[0];
           if (!snap) return null;
@@ -101,7 +132,7 @@ export function Overview() {
           <Block
             title={t('overview.indices')}
             subtitle={locale === 'zh' ? '按市场分组 · 状态与时间戳按交易所当地时间' : 'Grouped by market · state and timestamps in exchange time'}
-            right={<span className="text-[10.5px] text-ink-faint">{merged?.sources?.filter((s) => s.lastSuccessAt).length ?? 0} {locale === 'zh' ? '个数据源已响应' : 'sources responding'}</span>}
+            right={<span className="text-[10.5px] text-ink-faint">{responding} {locale === 'zh' ? '个数据源已响应' : 'sources responding'}{coolingSources > 0 ? (locale === 'zh' ? ` · ${coolingSources} 个冷却中` : ` · ${coolingSources} cooling`) : ''}</span>}
           >
             {merged ? (
               <div className="grid gap-0 2xl:grid-cols-2">
@@ -138,7 +169,7 @@ export function Overview() {
             <div className="p-2">
               <HeatmapTreemap cells={heatLoad.data?.cells ?? []} groupBySector height={300} />
               {heatLoad.data ? (
-                <p className="mt-2 px-1 text-[10.5px] leading-relaxed text-ink-faint">{heatLoad.data.coverage.note}</p>
+                <p className="mt-2 px-1 text-[10.5px] leading-relaxed text-ink-faint">{locale === 'zh' ? heatLoad.data.coverage.noteZh : heatLoad.data.coverage.note}</p>
               ) : heatLoad.error ? (
                 <p className="mt-2 px-1 text-[10.5px] text-[var(--t-warn)]">{heatLoad.error}</p>
               ) : null}
@@ -154,22 +185,6 @@ export function Overview() {
       </div>
     </Page>
   );
-}
-
-/**
- * Merge a live snapshot over the statically rendered board row while keeping
- * object identity stable for rows whose live data did not change, so the
- * memoised QuoteBoardRow skips them. Keyed by the immutable live snapshot.
- */
-const paintedCache = new WeakMap<QuoteSnapshot, { baseSparkline: QuoteSnapshot['sparkline']; painted: QuoteSnapshot }>();
-
-function paintSnapshot(base: QuoteSnapshot, live: QuoteSnapshot | undefined): QuoteSnapshot {
-  if (!live) return base;
-  const hit = paintedCache.get(live);
-  if (hit && hit.baseSparkline === base.sparkline) return hit.painted;
-  const painted = { ...live, sparkline: base.sparkline };
-  paintedCache.set(live, { baseSparkline: base.sparkline, painted });
-  return painted;
 }
 
 function MarketGroup({ market, snapshots, generatedAt }: { market: string; snapshots: QuoteSnapshot[]; generatedAt: number }) {
@@ -214,10 +229,10 @@ function MiniQuoteList({ snapshots }: { snapshots: QuoteSnapshot[] }) {
             <p className="num truncate text-[10.5px] text-ink-faint">{snap.instrument.displaySymbol}</p>
           </Link>
           <Sparkline values={snap.sparkline} direction={directionOf(snap.quote)} width={52} height={18} />
-          <div className="w-[68px] text-right">
+          <div className="min-w-[68px] shrink-0 whitespace-nowrap text-right">
             <PriceText snapshot={snap} size="sm" />
           </div>
-          <div className="flex w-[70px] justify-end">
+          <div className="flex min-w-[70px] shrink-0 justify-end">
             <ChangeText snapshot={snap} variant="pill" />
           </div>
         </div>
@@ -254,6 +269,7 @@ function MoversBlock({ movers }: { movers: MoversResponse | null }) {
 
 function WatchlistPreview() {
   const { t } = useI18n();
+  const hint = useShortcutHint();
   const groups = useUserData((s) => s.groups);
   const activeId = useUserData((s) => s.activeGroupId);
   const group = useMemo(() => groups.find((g) => g.id === activeId) ?? groups[0] ?? null, [groups, activeId]);
@@ -266,7 +282,7 @@ function WatchlistPreview() {
       right={<Link href="/watchlist" className="text-[11px] text-accent">{t('common.showMore')}</Link>}
     >
       {!group || group.instrumentIds.length === 0 ? (
-        <p className="px-3 py-4 text-[12px] text-ink-muted">{t('watchlist.empty')}</p>
+        <p className="px-3 py-4 text-[12px] text-ink-muted">{hint ? t('watchlist.empty', { mod: hint }) : t('watchlist.emptyTouch')}</p>
       ) : (
         <div>
           {group.instrumentIds.slice(0, 8).map((id) => (
@@ -288,10 +304,10 @@ const WatchlistPreviewRow = memo(function WatchlistPreviewRow({ id }: { id: stri
         <p className="num truncate text-[12px] font-bold text-ink">{snap.instrument.displaySymbol}</p>
       </div>
       <div className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{displayName(snap.instrument, locale)}</div>
-      <div className="w-[64px] text-right">
+      <div className="min-w-[64px] shrink-0 whitespace-nowrap text-right">
         <PriceText snapshot={snap} size="sm" />
       </div>
-      <div className="flex w-[68px] justify-end">
+      <div className="flex min-w-[68px] shrink-0 justify-end">
         <ChangeText snapshot={snap} variant="pill" />
       </div>
     </Link>

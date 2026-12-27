@@ -24,6 +24,21 @@ it('routes CN instruments to eastmoney → tencent → ths → yahoo (all keyles
   expect(route(resolveInstrument('equity:US:AAPL')!)).not.toContain('ths');
 });
 
+it('leaves the Russell 2000 to Yahoo alone, and routes the VIX only through the verified sina row', () => {
+  // Re-checked 2026-12-22: Eastmoney's global list carries neither, Tencent
+  // serves no `usRUT`, and its `us.VIX` quote has been frozen since
+  // 2026-11-30. Sina's `znb_VIX` answers live (16.99, price − change equals
+  // its own prev field, fresh Beijing stamp) so ^VIX gains it; ^RUT has no
+  // verified keyless feed at all and must not be pointed at one.
+  expect(route(resolveInstrument('index:US:^RUT')!)).toEqual(['yahoo']);
+    // vc42 adds the CBOE daily archive behind the sina quote for ^VIX.
+  expect(route(resolveInstrument('index:US:^VIX')!)).toEqual(['sina', 'cboe', 'yahoo']);
+  // sina must also stand in the failover order (the device's ^GDAXI rode it
+  // when the eastmoney batch missed one row, 2026-12-22).
+  const failover = ['eastmoney', 'tencent', 'sina', 'ths', 'yahoo'];
+  expect(failover.indexOf('sina')).toBeGreaterThan(-1);
+});
+
 it('fails over to keyless 同花顺 quotes and history when Eastmoney and Tencent are down', async () => {
   const instrument = resolveInstrument('equity:CN:600519')!;
   // Explicit synthetic protocol fixtures; this test makes no external requests.

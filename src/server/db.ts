@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -22,12 +23,39 @@ const DATA_DIR = process.env.TOMTRADER_DATA_DIR
 
 let handle: DatabaseSync | null = null;
 let path_ = '';
+/**
+ * True from the moment a restore starts closing the live handle until the
+ * replacement (or the rolled-back snapshot) has been reopened.
+ *
+ * In that window nobody may be handed a connection: a second connection would
+ * open whichever file happens to be on disk mid-swap, and a statement on the
+ * handle that was just closed throws an error no route maps. `getDb()` refuses
+ * with a retryable error instead, and the route layer turns it into a 503.
+ */
+let restoring = false;
+
+/** A restore is swapping the database file; the caller should retry shortly. */
+export class DatabaseBusyError extends Error {
+  readonly status = 503;
+  readonly retryable = true;
+  readonly code = 'busy';
+  constructor(message = 'A backup restore is in progress. Please retry in a moment.') {
+    super(message);
+    this.name = 'DatabaseBusyError';
+  }
+}
 
 export function dbPath(): string {
   return path_;
 }
 
 export function getDb(): DatabaseSync {
+  if (restoring) throw new DatabaseBusyError();
+  return openHandle();
+}
+
+/** Open (or reuse) the singleton without the restore guard. Restore owns this. */
+function openHandle(): DatabaseSync {
   if (handle) return handle;
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   path_ = process.env.TOMTRADER_DB === ':memory:' ? ':memory:' : path.resolve(process.env.TOMTRADER_DB || path.join(DATA_DIR, process.env.TOMTRADER_DEMO === '1' ? 'demo.db' : 'tomtrader.db'));
@@ -58,6 +86,7 @@ export function resetDbForTests(): void {
   }
   handle = null;
   path_ = '';
+  restoring = false;
   process.env.TOMTRADER_DB = ':memory:';
 }
 
@@ -100,6 +129,15 @@ CREATE TABLE IF NOT EXISTS fx_cache (
   payload     TEXT NOT NULL,
   received_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS market_cap (
+  instrument_id TEXT PRIMARY KEY,
+  cap           REAL NOT NULL,
+  currency      TEXT NOT NULL,
+  provider      TEXT NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS market_cap_updated ON market_cap (updated_at);
 
 CREATE TABLE IF NOT EXISTS watchlist_group (
   id              TEXT PRIMARY KEY,
@@ -218,17 +256,19 @@ CREATE TABLE IF NOT EXISTS paper_order (
   updated_at          INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS paper_order_created ON paper_order (created_at DESC);
+CREATE INDEX IF NOT EXISTS paper_order_working ON paper_order (instrument_id, currency) WHERE status='open';
 `;
 
 export function migrate(db: DatabaseSync, filename = ':memory:'): void {
   const hasKv = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='kv'").get();
   const row = hasKv ? db.prepare('SELECT value FROM kv WHERE key = ?').get('schema_version') as { value: string } | undefined : undefined;
   const version = row ? Number(row.value) : 0;
-  if (!Number.isInteger(version) || version < 0 || version > 2) throw new Error('Unsupported database version. Use a compatible TomTrader version; data has not been cleared.');
-  if (version === 2) return;
+  if (!Number.isInteger(version) || version < 0 || version > 3) throw new Error('Unsupported database version. Use a compatible TomTrader version; data has not been cleared.');
+  if (version === 3) return;
   // v0 → v1 was the initial schema; v1 → v2 only adds the Tom Account paper
-  // tables (CREATE TABLE IF NOT EXISTS), so it is additive and needs no backup
-  // beyond the pre-migration snapshot taken for unversioned databases.
+  // tables; v2 → v3 only adds the market-cap cache table (CREATE TABLE IF NOT
+  // EXISTS), so every step is additive and needs no backup beyond the
+  // pre-migration snapshot taken for unversioned databases.
   const hasExistingTables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
   if (version === 0 && filename !== ':memory:' && hasExistingTables) {
     const directory = path.join(path.dirname(filename), 'migration-backups');
@@ -238,7 +278,7 @@ export function migrate(db: DatabaseSync, filename = ':memory:'): void {
   db.exec('BEGIN IMMEDIATE');
   try {
     db.exec(SCHEMA);
-    db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('schema_version', '2');
+    db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('schema_version', '3');
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -248,8 +288,211 @@ export function migrate(db: DatabaseSync, filename = ':memory:'): void {
 
 /** A consistent SQLite snapshot includes committed WAL data; no raw live-file copying. */
 export function snapshotDatabase(filename: string): void {
-  getDb().prepare('VACUUM INTO ?').run(filename);
+  snapshotInto(getDb(), filename);
+}
+
+function snapshotInto(db: DatabaseSync, filename: string): void {
+  db.prepare('VACUUM INTO ?').run(filename);
   fs.chmodSync(filename, 0o600);
+}
+
+/* ----------------------------------------------------------------- restore */
+
+export type RestoreErrorCode =
+  | 'in-memory'
+  | 'too-large'
+  | 'not-sqlite'
+  | 'corrupt'
+  | 'not-backup'
+  | 'unsupported-version'
+  | 'failed';
+
+export class RestoreError extends Error {
+  constructor(readonly code: RestoreErrorCode, message: string, readonly status = 400) {
+    super(message);
+    this.name = 'RestoreError';
+  }
+}
+
+export interface RestoreResult {
+  ok: true;
+  restoredAt: number;
+  /** The consistent copy of the database that was replaced. */
+  snapshot: string;
+  counts: { lists: number; holdings: number; alerts: number };
+}
+
+const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'latin1');
+const STAGING_NAME = /\.restore-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/;
+
+/** Caches are rebuilt from providers, so only user data has to be present. */
+const CORE_TABLES = ['watchlist_group', 'holding', 'alert', 'alert_event'];
+const PAPER_TABLES = ['paper_account', 'paper_cash', 'paper_position', 'paper_order'];
+
+export const MAX_RESTORE_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Create the empty file an upload is streamed into.
+ *
+ * The upload never has to become a Buffer: a 256 MB backup costs the process a
+ * file, not a heap. The file is created next to the database so the final swap
+ * is a rename on the same filesystem. The caller owns it until
+ * `restoreDatabase` takes it over or `discardRestoreStaging` removes it.
+ */
+export function createRestoreStaging(): string {
+  getDb();
+  if (path_ === ':memory:') throw new RestoreError('in-memory', 'An in-memory database cannot be restored.', 409);
+  const staged = path.join(path.dirname(path_), `${path.basename(path_)}.restore-${randomUUID()}.tmp`);
+  fs.closeSync(fs.openSync(staged, 'wx', 0o600));
+  return staged;
+}
+
+/**
+ * Remove a staging file that was never used — an upload that was too large,
+ * failed, or was cut off half-way.
+ *
+ * Only a file this module created, in the database directory, is ever removed;
+ * the snapshots in `restore-backups/` are the reader's history and are never
+ * touched here.
+ */
+export function discardRestoreStaging(staged: string): void {
+  try {
+    if (STAGING_NAME.test(staged) && path.dirname(staged) === path.dirname(path_)) fs.rmSync(staged, { force: true });
+  } catch {
+    /* nothing left to clean */
+  }
+}
+
+/**
+ * Replace the live database with an uploaded backup that was streamed to
+ * `staged`.
+ *
+ * Nothing touches the live file until the upload has been proven to be a
+ * TomTrader backup on the staged file itself: SQLite header, `PRAGMA
+ * integrity_check` and the user tables. Only then is the current database
+ * snapshotted, the old handle closed, the stale WAL/SHM removed (a WAL from
+ * the previous database must never be replayed onto the new file) and the
+ * staged file renamed over the live path in one atomic step. If reopening
+ * fails, the snapshot is put back and the reader is left exactly as it was.
+ *
+ * The whole swap runs under the `restoring` flag, so a request that arrives in
+ * the window where the handle is closed gets a retryable error instead of an
+ * unhandled failure. `staged` is consumed on success and removed otherwise.
+ */
+export function restoreDatabase(staged: string, opts: { maxBytes?: number } = {}): RestoreResult {
+  getDb(); // resolve the path and make sure a live database exists
+  if (path_ === ':memory:') throw new RestoreError('in-memory', 'An in-memory database cannot be restored.', 409);
+  if (restoring) throw new DatabaseBusyError();
+  const maxBytes = opts.maxBytes ?? MAX_RESTORE_BYTES;
+
+  restoring = true;
+  try {
+    if (fs.statSync(staged).size > maxBytes) {
+      throw new RestoreError('too-large', `The backup is larger than the ${Math.round(maxBytes / 1024 / 1024)} MB limit.`, 413);
+    }
+    if (!hasSqliteHeader(staged)) throw new RestoreError('not-sqlite', 'The file is not an SQLite database.', 400);
+    inspectCandidate(staged);
+
+    const directory = path.dirname(path_);
+    const snapshotDirectory = path.join(directory, 'restore-backups');
+    fs.mkdirSync(snapshotDirectory, { recursive: true, mode: 0o700 });
+    // The name carries a random tail so two restores in the same millisecond
+    // cannot aim `VACUUM INTO` at a file that already exists.
+    const snapshot = path.join(snapshotDirectory, `before-restore-${Date.now()}-${randomUUID().slice(0, 8)}.db`);
+    snapshotInto(openHandle(), snapshot);
+
+    const previous = handle;
+    handle = null;
+    try {
+      previous?.close();
+    } catch {
+      /* already closed */
+    }
+    try {
+      fs.rmSync(`${path_}-wal`, { force: true });
+      fs.rmSync(`${path_}-shm`, { force: true });
+      fs.renameSync(staged, path_);
+      fs.chmodSync(path_, 0o600);
+      const db = openHandle(); // reopens, sets WAL, migrates an older backup forward
+      return { ok: true, restoredAt: Date.now(), snapshot, counts: readCounts(db) };
+    } catch {
+      // Roll back to the snapshot; a reader must never be left without data.
+      // If even the rollback fails (a full disk is the real case), the caller
+      // still gets the snapshot's location instead of a raw filesystem error,
+      // and the `finally` below clears the flag so the database reopens.
+      try {
+        (handle as DatabaseSync | null)?.close();
+      } catch {
+        /* already closed */
+      }
+      handle = null;
+      try {
+        fs.rmSync(`${path_}-wal`, { force: true });
+        fs.rmSync(`${path_}-shm`, { force: true });
+        fs.copyFileSync(snapshot, path_);
+        fs.chmodSync(path_, 0o600);
+        openHandle();
+      } catch {
+        throw new RestoreError('failed', `The restore failed and the automatic rollback did not complete. Your previous database is kept at ${snapshot}.`, 500);
+      }
+      throw new RestoreError('failed', 'The backup could not be opened. The original database was restored.', 500);
+    }
+  } finally {
+    restoring = false;
+    fs.rmSync(staged, { force: true });
+  }
+}
+
+/** Read the first bytes of a file and compare them with the SQLite magic. */
+function hasSqliteHeader(file: string): boolean {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const header = Buffer.alloc(SQLITE_HEADER.byteLength);
+    const read = fs.readSync(fd, header, 0, header.byteLength, 0);
+    return read === header.byteLength && header.equals(SQLITE_HEADER);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Prove a staged copy is a healthy TomTrader backup without touching the live file. */
+function inspectCandidate(file: string): void {
+  let candidate: DatabaseSync | null = null;
+  try {
+    candidate = new DatabaseSync(file);
+    const check = candidate.prepare('PRAGMA integrity_check').all() as { integrity_check: string }[];
+    if (check.length !== 1 || String(check[0].integrity_check) !== 'ok') {
+      throw new RestoreError('corrupt', 'The backup failed its integrity check and was not applied.', 400);
+    }
+    const tables = new Set((candidate.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name));
+    const missing = CORE_TABLES.filter((table) => !tables.has(table));
+    if (missing.length) throw new RestoreError('not-backup', `The file is not a TomTrader backup (missing ${missing.join(', ')}).`, 400);
+    const stored = tables.has('kv')
+      ? (candidate.prepare("SELECT value FROM kv WHERE key = 'schema_version'").get() as { value: string } | undefined)?.value
+      : undefined;
+    const version = Number(stored);
+    if (!stored || !Number.isInteger(version) || version < 1 || version > 3) {
+      throw new RestoreError('unsupported-version', 'The backup was written by an unsupported TomTrader version.', 400);
+    }
+    if (version >= 2) {
+      const missingPaper = PAPER_TABLES.filter((table) => !tables.has(table));
+      if (missingPaper.length) throw new RestoreError('not-backup', `The file is not a TomTrader backup (missing ${missingPaper.join(', ')}).`, 400);
+    }
+  } catch (error) {
+    if (error instanceof RestoreError) throw error;
+    throw new RestoreError('corrupt', 'The backup could not be read as an SQLite database.', 400);
+  } finally {
+    try {
+      candidate?.close();
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+function readCounts(db: DatabaseSync): RestoreResult['counts'] {
+  const count = (table: string) => Number((db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n);
+  return { lists: count('watchlist_group'), holdings: count('holding'), alerts: count('alert') };
 }
 
 /* ------------------------------------------------------------------ helpers */

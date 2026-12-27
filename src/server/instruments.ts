@@ -22,6 +22,7 @@ interface Row {
   y?: string;
   e?: string;
   tc?: string;
+  zx?: string;
   c: CurrencyCode;
   n: string;
   zh: string | null;
@@ -38,6 +39,7 @@ const R = (r: Row): Instrument => ({
     ...(r.y ? { yahoo: r.y } : {}),
     ...(r.e ? { eastmoney: `em:${r.e}` } : {}),
     ...(r.tc ? { tencent: `tc:${r.tc}` } : {}),
+    ...(r.zx ? { sina: r.zx } : {}),
   } as Partial<Record<ProviderId, string>>,
   name: r.n,
   nameZh: r.zh,
@@ -54,11 +56,11 @@ const R = (r: Row): Instrument => ({
 
 const INDICES: Row[] = [
   // United States
-  { a: 'index', m: 'US', x: 'XNYS', s: '^GSPC', y: '^GSPC', e: '100.SPX', c: 'USD', n: 'S&P 500', zh: '标普500', al: ['SPX', 'SP500'] },
-  { a: 'index', m: 'US', x: 'XNAS', s: '^IXIC', y: '^IXIC', e: '100.NDX', c: 'USD', n: 'Nasdaq Composite', zh: '纳斯达克综合指数', al: ['NASDAQ', 'COMP'] },
-  { a: 'index', m: 'US', x: 'XNYS', s: '^DJI', y: '^DJI', e: '100.DJIA', c: 'USD', n: 'Dow Jones Industrial Average', zh: '道琼斯工业平均指数', al: ['DJIA', 'DOW'] },
+  { a: 'index', m: 'US', x: 'XNYS', s: '^GSPC', y: '^GSPC', e: '100.SPX', tc: 'us.INX', c: 'USD', n: 'S&P 500', zh: '标普500', al: ['SPX', 'SP500'] },
+  { a: 'index', m: 'US', x: 'XNAS', s: '^IXIC', y: '^IXIC', e: '100.NDX', tc: 'us.IXIC', c: 'USD', n: 'Nasdaq Composite', zh: '纳斯达克综合指数', al: ['NASDAQ', 'COMP'] },
+  { a: 'index', m: 'US', x: 'XNYS', s: '^DJI', y: '^DJI', e: '100.DJIA', tc: 'us.DJI', c: 'USD', n: 'Dow Jones Industrial Average', zh: '道琼斯工业平均指数', al: ['DJIA', 'DOW'] },
   { a: 'index', m: 'US', x: 'XNYS', s: '^RUT', y: '^RUT', c: 'USD', n: 'Russell 2000', zh: '罗素2000', al: ['RUT'] },
-  { a: 'index', m: 'US', x: 'XNYS', s: '^VIX', y: '^VIX', c: 'USD', n: 'CBOE Volatility Index', zh: '芝加哥期权交易所波动率指数', al: ['VIX', 'VOL'] },
+  { a: 'index', m: 'US', x: 'XNYS', s: '^VIX', zx: 'znb_VIX', y: '^VIX', c: 'USD', n: 'CBOE Volatility Index', zh: '芝加哥期权交易所波动率指数', al: ['VIX', 'VOL'] },
 
   // China
   { a: 'index', m: 'CN', x: 'CNE', s: '000001', y: '000001.SS', e: '1.000001', c: 'CNY', n: 'SSE Composite', zh: '上证指数', al: ['SHCOMP', '上证'] },
@@ -72,26 +74,26 @@ const INDICES: Row[] = [
   { a: 'index', m: 'HK', x: 'HKEX', s: '^HSTECH', y: '^HSTECH', e: '124.HSTECH', tc: 'hkHSTECH', c: 'HKD', n: 'Hang Seng TECH Index', zh: '恒生科技指数', al: ['HSTECH'] },
 
   // Japan
-  { a: 'index', m: 'JP', x: 'XTKS', s: '^N225', y: '^N225', e: '100.N225', c: 'JPY', n: 'Nikkei 225', zh: '日经225', al: ['NKY'] },
-  { a: 'index', m: 'JP', x: 'XTKS', s: '^TPX', y: '^TPX', c: 'JPY', n: 'TOPIX', zh: '东证指数', al: ['TOPX'] },
+  { a: 'index', m: 'JP', x: 'XTKS', s: '^N225', zx: 'znb_NKY', y: '^N225', e: '100.N225', c: 'JPY', n: 'Nikkei 225', zh: '日经225', al: ['NKY'] },
+  { a: 'index', m: 'JP', x: 'XTKS', s: '^TPX', zx: 'znb_TOPIX', y: '^TPX', c: 'JPY', n: 'TOPIX', zh: '东证指数', al: ['TOPX'] },
 
   // Korea / Taiwan
-  { a: 'index', m: 'KR', x: 'KRX', s: '^KS11', y: '^KS11', e: '100.KS11', c: 'KRW', n: 'KOSPI Composite', zh: '韩国综合指数', al: ['KOSPI'] },
+  { a: 'index', m: 'KR', x: 'KRX', s: '^KS11', zx: 'znb_KOSPI', y: '^KS11', e: '100.KS11', c: 'KRW', n: 'KOSPI Composite', zh: '韩国综合指数', al: ['KOSPI'] },
   { a: 'index', m: 'NL', x: 'XEUR', s: '^AEX', y: '^AEX', e: '100.AEX', c: 'EUR', n: 'AEX (Euronext Amsterdam)', zh: '荷兰AEX', al: ['AEX'] },
   { a: 'index', m: 'TW', x: 'TWSE', s: '^TWII', y: '^TWII', e: '100.TWII', c: 'TWD', n: 'TAIEX', zh: '台湾加权指数', al: ['TAIEX', '加权'] },
 
   // Europe
-  { a: 'index', m: 'EU', x: 'XEUR', s: '^STOXX', y: '^STOXX', e: '100.SX5E', c: 'EUR', n: 'STOXX 50', zh: '欧洲STOXX50', al: ['STOXX50'] },
+  { a: 'index', m: 'EU', x: 'XEUR', s: '^STOXX', zx: 'znb_SX5E', y: '^STOXX', e: '100.SX5E', c: 'EUR', n: 'STOXX 50', zh: '欧洲STOXX50', al: ['STOXX50'] },
   { a: 'index', m: 'EU', x: 'XEUR', s: '^SXXP', y: '^SXXP', e: '100.SXXP', c: 'EUR', n: 'STOXX Europe 600', zh: '欧洲STOXX600', al: ['SXXP', 'STOXX600'] },
-  { a: 'index', m: 'DE', x: 'XETRA', s: '^GDAXI', y: '^GDAXI', e: '100.GDAXI', c: 'EUR', n: 'DAX', zh: '德国DAX', al: ['DAX', 'DAX30'] },
-  { a: 'index', m: 'GB', x: 'XLON', s: '^FTSE', y: '^FTSE', e: '100.FTSE', tc: 'ukUKX', c: 'GBP', n: 'FTSE 100', zh: '英国富时100', al: ['UKX', 'FTSE'] },
-  { a: 'index', m: 'FR', x: 'XPAF', s: '^FCHI', y: '^FCHI', e: '100.FCHI', c: 'EUR', n: 'CAC 40', zh: '法国CAC40', al: ['CAC'] },
+  { a: 'index', m: 'DE', x: 'XETRA', s: '^GDAXI', zx: 'znb_DAX', y: '^GDAXI', e: '100.GDAXI', c: 'EUR', n: 'DAX', zh: '德国DAX', al: ['DAX', 'DAX30'] },
+  { a: 'index', m: 'GB', x: 'XLON', s: '^FTSE', zx: 'znb_FTSE', y: '^FTSE', e: '100.FTSE', tc: 'ukUKX', c: 'GBP', n: 'FTSE 100', zh: '英国富时100', al: ['UKX', 'FTSE'] },
+  { a: 'index', m: 'FR', x: 'XPAF', s: '^FCHI', zx: 'znb_CAC', y: '^FCHI', e: '100.FCHI', c: 'EUR', n: 'CAC 40', zh: '法国CAC40', al: ['CAC'] },
 
   // Other
-  { a: 'index', m: 'AU', x: 'ASX', s: '^AXJO', y: '^AXJO', e: '100.AS51', c: 'AUD', n: 'S&P/ASX 200', zh: '澳证200', al: ['ASX200'] },
+  { a: 'index', m: 'AU', x: 'ASX', s: '^AXJO', zx: 'znb_AS51', y: '^AXJO', e: '100.AS51', c: 'AUD', n: 'S&P/ASX 200', zh: '澳证200', al: ['ASX200'] },
   { a: 'index', m: 'IN', x: 'NSE', s: '^NSEI', y: '^NSEI', c: 'INR', n: 'NIFTY 50', zh: '印度NIFTY50', al: ['NIFTY'] },
-  { a: 'index', m: 'IN', x: 'BSE', s: '^BSESN', y: '^BSESN', e: '100.SENSEX', c: 'INR', n: 'BSE SENSEX', zh: '印度孟买SENSEX', al: ['SENSEX'] },
-  { a: 'index', m: 'BR', x: 'BVMF', s: '^BVSP', y: '^BVSP', e: '100.BVSP', c: 'BRL', n: 'Bovespa (Ibovespa)', zh: '巴西BOVESPA', al: ['IBOV', 'BOVESPA'] },
+  { a: 'index', m: 'IN', x: 'BSE', s: '^BSESN', zx: 'znb_SENSEX', y: '^BSESN', e: '100.SENSEX', c: 'INR', n: 'BSE SENSEX', zh: '印度孟买SENSEX', al: ['SENSEX'] },
+  { a: 'index', m: 'BR', x: 'BVMF', s: '^BVSP', zx: 'znb_IBOV', y: '^BVSP', e: '100.BVSP', c: 'BRL', n: 'Bovespa (Ibovespa)', zh: '巴西BOVESPA', al: ['IBOV', 'BOVESPA'] },
 ];
 
 /* --------------------------------------------------------------------- equities */
@@ -111,9 +113,9 @@ const US_EQ: Row[] = [
   { a: 'equity', m: 'US', x: 'XNAS', s: 'COST', y: 'COST', e: '105.COST', c: 'USD', n: 'Costco Wholesale', zh: '好市多', sec: 'Consumer Staples', ind: 'Heavy Retail' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'JPM', y: 'JPM', e: '106.JPM', c: 'USD', n: 'JPMorgan Chase', zh: '摩根大通', sec: 'Financials', ind: 'Banks' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'GS', y: 'GS', e: '106.GS', c: 'USD', n: 'Goldman Sachs', zh: '高盛', sec: 'Financials', ind: 'Capital Markets' },
-  { a: 'equity', m: 'US', x: 'XNYS', s: 'BRK-B', y: 'BRK-B', e: '106.BRK-B', c: 'USD', n: 'Berkshire Hathaway (Class B)', zh: '伯克希尔·哈撒韦-B', sec: 'Financials', ind: 'Multi-Line Insurance' },
+  { a: 'equity', m: 'US', x: 'XNYS', s: 'BRK-B', y: 'BRK-B', e: '106.BRK_B', c: 'USD', n: 'Berkshire Hathaway (Class B)', zh: '伯克希尔·哈撒韦-B', sec: 'Financials', ind: 'Multi-Line Insurance' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'XOM', y: 'XOM', e: '106.XOM', c: 'USD', n: 'Exxon Mobil', zh: '埃克森美孚', sec: 'Energy', ind: 'Integrated Oil' },
-  { a: 'equity', m: 'US', x: 'XNYS', s: 'WMT', y: 'WMT', e: '106.WMT', c: 'USD', n: 'Walmart', zh: '沃尔玛', sec: 'Consumer Staples', ind: 'Heavy Retail' },
+  { a: 'equity', m: 'US', x: 'XNYS', s: 'WMT', y: 'WMT', e: '105.WMT', c: 'USD', n: 'Walmart', zh: '沃尔玛', sec: 'Consumer Staples', ind: 'Heavy Retail' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'KO', y: 'KO', e: '106.KO', c: 'USD', n: 'Coca-Cola', zh: '可口可乐', sec: 'Consumer Staples', ind: 'Beverages' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'PG', y: 'PG', e: '106.PG', c: 'USD', n: 'Procter & Gamble', zh: '宝洁', sec: 'Consumer Staples', ind: 'Household Products' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'PFE', y: 'PFE', e: '106.PFE', c: 'USD', n: 'Pfizer', zh: '辉瑞', sec: 'Health Care', ind: 'Pharmaceuticals' },
@@ -125,10 +127,10 @@ const US_EQ: Row[] = [
   { a: 'equity', m: 'US', x: 'XNYS', s: 'NKE', y: 'NKE', e: '106.NKE', c: 'USD', n: 'Nike', zh: '耐克', sec: 'Consumer Discretionary', ind: 'Apparel' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'BABA', y: 'BABA', e: '106.BABA', c: 'USD', n: 'Alibaba Group (ADR)', zh: '阿里巴巴（美股ADR）', sec: 'Consumer Discretionary', ind: 'Broadline Retail', al: ['BABA.N'] },
   { a: 'equity', m: 'US', x: 'XNAS', s: 'JD', y: 'JD', e: '105.JD', c: 'USD', n: 'JD.com (ADR)', zh: '京东（美股ADR）', sec: 'Consumer Discretionary', ind: 'Broadline Retail' },
-  { a: 'equity', m: 'US', x: 'XNYS', s: 'NIO', y: 'NIO', e: '105.NIO', c: 'USD', n: 'NIO (ADR)', zh: '蔚来（美股ADR）', sec: 'Consumer Discretionary', ind: 'Automobiles' },
+  { a: 'equity', m: 'US', x: 'XNYS', s: 'NIO', y: 'NIO', e: '106.NIO', c: 'USD', n: 'NIO (ADR)', zh: '蔚来（美股ADR）', sec: 'Consumer Discretionary', ind: 'Automobiles' },
   { a: 'equity', m: 'US', x: 'XNAS', s: 'TSM', y: 'TSM', e: '106.TSM', c: 'USD', n: 'TSMC (ADR)', zh: '台积电（美股ADR）', sec: 'Information Technology', ind: 'Semiconductors' },
   { a: 'equity', m: 'US', x: 'XNYS', s: 'UBER', y: 'UBER', e: '106.UBER', c: 'USD', n: 'Uber Technologies', zh: '优步', sec: 'Industrials', ind: 'Passenger Landlines' },
-  { a: 'equity', m: 'US', x: 'XNYS', s: 'PLTR', y: 'PLTR', e: '106.PLTR', c: 'USD', n: 'Palantir Technologies', zh: 'Palantir', sec: 'Information Technology', ind: 'Software' },
+  { a: 'equity', m: 'US', x: 'XNYS', s: 'PLTR', y: 'PLTR', e: '105.PLTR', c: 'USD', n: 'Palantir Technologies', zh: 'Palantir', sec: 'Information Technology', ind: 'Software' },
 ];
 
 const CN_EQ: Row[] = [
@@ -168,16 +170,25 @@ const HK_EQ: Row[] = [
 ];
 
 const APAC_EQ: Row[] = [
-  { a: 'equity', m: 'JP', x: 'XTKS', s: '7203', y: '7203.T', c: 'JPY', n: 'Toyota Motor', zh: '丰田汽车', sec: 'Consumer Discretionary', ind: 'Automobiles', al: ['7203.T', 'TM'] },
-  { a: 'equity', m: 'JP', x: 'XTKS', s: '6758', y: '6758.T', c: 'JPY', n: 'Sony Group', zh: '索尼集团', sec: 'Consumer Discretionary', ind: 'Entertainment' },
-  { a: 'equity', m: 'JP', x: 'XTKS', s: '9983', y: '9983.T', c: 'JPY', n: 'Fanuc', zh: '发那科', sec: 'Industrials', ind: 'Factory Automation' },
-  { a: 'equity', m: 'JP', x: 'XTKS', s: '8035', y: '8035.T', c: 'JPY', n: 'Tokyo Electron', zh: '东京电子', sec: 'Information Technology', ind: 'Semiconductor Equipment' },
-  { a: 'equity', m: 'JP', x: 'XTKS', s: '9432', y: '9432.T', c: 'JPY', n: 'NTT', zh: '日本电信电话', sec: 'Communication Services', ind: 'Telecom' },
-  { a: 'equity', m: 'KR', x: 'KRX', s: '005930', y: '005930.KS', c: 'KRW', n: 'Samsung Electronics', zh: '三星电子', sec: 'Information Technology', ind: 'Semiconductors' },
-  { a: 'equity', m: 'KR', x: 'KRX', s: '000660', y: '000660.KS', c: 'KRW', n: 'SK hynix', zh: 'SK海力士', sec: 'Information Technology', ind: 'Semiconductors' },
-  { a: 'equity', m: 'KR', x: 'KRX', s: '035420', y: '035420.KS', c: 'KRW', n: 'Naver', zh: 'NAVER', sec: 'Communication Services', ind: 'Internet Platforms' },
-  { a: 'equity', m: 'TW', x: 'TWSE', s: '2317', y: '2317.TW', c: 'TWD', n: 'TSMC', zh: '台积电', sec: 'Information Technology', ind: 'Semiconductors' },
-  { a: 'equity', m: 'TW', x: 'TWSE', s: '2330', y: '2330.TW', c: 'TWD', n: 'Foxconn (Hon Hai)', zh: '鸿海精密', sec: 'Information Technology', ind: 'Electronic Manufacturing' },
+  { a: 'equity', m: 'JP', x: 'XTKS', s: '7203', tc: 'jp7203', y: '7203.T', c: 'JPY', n: 'Toyota Motor', zh: '丰田汽车', sec: 'Consumer Discretionary', ind: 'Automobiles', al: ['7203.T', 'TM'] },
+  { a: 'equity', m: 'JP', x: 'XTKS', s: '6758', tc: 'jp6758', y: '6758.T', c: 'JPY', n: 'Sony Group', zh: '索尼集团', sec: 'Consumer Discretionary', ind: 'Entertainment' },
+    // vc42 audit: 9983 is FAST RETAILING (EM 176.9983 迅销; Fanuc is 176.6954,
+  // added below). The tablet showed Fast Retailing's ¥41tn-scale cap wearing
+  // Fanuc's name — the same class of crossover as the TWSE 2317/2330 pair.
+  { a: 'equity', m: 'JP', x: 'XTKS', s: '9983', tc: 'jp9983', y: '9983.T', c: 'JPY', n: 'Fast Retailing', zh: '迅销', sec: 'Consumer Discretionary', ind: 'Apparel Retail' },
+  { a: 'equity', m: 'JP', x: 'XTKS', s: '6954', y: '6954.T', c: 'JPY', n: 'Fanuc', zh: '发那科', sec: 'Industrials', ind: 'Factory Automation' },
+  { a: 'equity', m: 'JP', x: 'XTKS', s: '8035', tc: 'jp8035', y: '8035.T', c: 'JPY', n: 'Tokyo Electron', zh: '东京电子', sec: 'Information Technology', ind: 'Semiconductor Equipment' },
+  { a: 'equity', m: 'JP', x: 'XTKS', s: '9432', tc: 'jp9432', y: '9432.T', c: 'JPY', n: 'NTT', zh: '日本电信电话', sec: 'Communication Services', ind: 'Telecom' },
+  { a: 'equity', m: 'KR', x: 'KRX', s: '005930', tc: 'kr005930', y: '005930.KS', c: 'KRW', n: 'Samsung Electronics', zh: '三星电子', sec: 'Information Technology', ind: 'Semiconductors' },
+  { a: 'equity', m: 'KR', x: 'KRX', s: '000660', tc: 'kr000660', y: '000660.KS', c: 'KRW', n: 'SK hynix', zh: 'SK海力士', sec: 'Information Technology', ind: 'Semiconductors' },
+  { a: 'equity', m: 'KR', x: 'KRX', s: '035420', tc: 'kr035420', y: '035420.KS', c: 'KRW', n: 'Naver', zh: 'NAVER', sec: 'Communication Services', ind: 'Internet Platforms' },
+  // TWSE names corrected on 2026-12-22 (vc41): the registry had this pair
+  // SWAPPED — 2330 is TSMC (台積 at ~2,145 TWD), 2317 is Hon Hai/Foxconn (~225
+  // TWD). Eastmoney's 178 rows name+cap both (台积电 €55.6tn-TWD vs 鸿海 3.2tn),
+  // and Yahoo's .TW conventions agree. Prices were right; the NAMES were the
+  // crossover.
+  { a: 'equity', m: 'TW', x: 'TWSE', s: '2317', y: '2317.TW', c: 'TWD', n: 'Foxconn (Hon Hai)', zh: '鸿海精密', sec: 'Information Technology', ind: 'Electronic Manufacturing' },
+  { a: 'equity', m: 'TW', x: 'TWSE', s: '2330', y: '2330.TW', c: 'TWD', n: 'TSMC', zh: '台积电', sec: 'Information Technology', ind: 'Semiconductors' },
   { a: 'equity', m: 'AU', x: 'ASX', s: 'BHP', y: 'BHP.AX', c: 'AUD', n: 'BHP Group', zh: '必和必拓', sec: 'Materials', ind: 'Diversified Mining' },
   { a: 'equity', m: 'AU', x: 'ASX', s: 'CBA', y: 'CBA.AX', c: 'AUD', n: 'Commonwealth Bank of Australia', zh: '澳大利亚联邦银行', sec: 'Financials', ind: 'Banks' },
   { a: 'equity', m: 'IN', x: 'NSE', s: 'RELIANCE', y: 'RELIANCE.NS', c: 'INR', n: 'Reliance Industries', zh: '信实工业', sec: 'Energy', ind: 'Refining' },
@@ -192,20 +203,32 @@ const EU_EQ: Row[] = [
   { a: 'equity', m: 'DE', x: 'XETRA', s: 'SIE', y: 'SIE.DE', c: 'EUR', n: 'Siemens', zh: '西门子', sec: 'Industrials', ind: 'Industrial Group' },
   { a: 'equity', m: 'FR', x: 'XPAF', s: 'MC', y: 'MC.PA', c: 'EUR', n: 'LVMH', zh: '路威酩轩', sec: 'Consumer Discretionary', ind: 'Luxury Goods' },
   { a: 'equity', m: 'FR', x: 'XPAF', s: 'TTE', y: 'TTE.PA', c: 'EUR', n: 'TotalEnergies', zh: '道达尔能源', sec: 'Energy', ind: 'Integrated Oil' },
-  { a: 'equity', m: 'GB', x: 'XLON', s: 'SHEL', y: 'SHEL.L', c: 'GBP', n: 'Shell', zh: '壳牌', sec: 'Energy', ind: 'Integrated Oil' },
-  { a: 'equity', m: 'GB', x: 'XLON', s: 'AZN', y: 'AZN.L', c: 'GBP', n: 'AstraZeneca', zh: '阿斯利康', sec: 'Health Care', ind: 'Pharmaceuticals' },
-  { a: 'equity', m: 'GB', x: 'XLON', s: 'HSBA', y: 'HSBA.L', c: 'GBP', n: 'HSBC Holdings (London)', zh: '汇丰控股（伦敦）', sec: 'Financials', ind: 'Banks' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'SHEL', tc: 'ukSHEL', y: 'SHEL.L', c: 'GBP', n: 'Shell', zh: '壳牌', sec: 'Energy', ind: 'Integrated Oil' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'AZN', tc: 'ukAZN', y: 'AZN.L', c: 'GBP', n: 'AstraZeneca', zh: '阿斯利康', sec: 'Health Care', ind: 'Pharmaceuticals' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'HSBA', tc: 'ukHSBA', y: 'HSBA.L', c: 'GBP', n: 'HSBC Holdings (London)', zh: '汇丰控股（伦敦）', sec: 'Financials', ind: 'Banks' },
+  // London large caps wired 2026-12-22 after live full-shape verification on
+  // the Tencent quote host (each row: price + prev + consistent change% +
+  // exchange-local stamp; GBX pence scaled by parseGbQuote, caps withheld).
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'GSK', tc: 'ukGSK', y: 'GSK.L', c: 'GBP', n: 'GlaxoSmithKline', zh: '葛兰素史克' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'RIO', tc: 'ukRIO', y: 'RIO.L', c: 'GBP', n: 'Rio Tinto', zh: '力拓' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'IMB', tc: 'ukIMB', y: 'IMB.L', c: 'GBP', n: 'Imperial Brands', zh: '帝国烟草' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'LLOY', tc: 'ukLLOY', y: 'LLDS.L', c: 'GBP', n: 'Lloyds Banking Group', zh: '劳埃德银行集团' },
+    // vc42 audit: LSE 'ANTO' is ANTOFAGASTA (EM 155.ANTO 安托法加斯塔公司);
+  // Anglo American trades London as 155.AAL. The price £29.16 was always
+  // Antofagasta's — the label was the crossover.
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'ANTO', tc: 'ukANTO', y: 'ANTO.L', c: 'GBP', n: 'Antofagasta', zh: '安托法加斯塔', sec: 'Materials', ind: 'Mining (Copper)' },
+  { a: 'equity', m: 'GB', x: 'XLON', s: 'WPP', tc: 'ukWPP', y: 'WPP.L', c: 'GBP', n: 'WPP', zh: 'WPP集团' },
 ];
 
 /* ---------------------------------------------------------------------- ETFs */
 
 const ETF: Row[] = [
-  { a: 'etf', m: 'US', x: 'ARCX', s: 'SPY', y: 'SPY', e: '106.SPY', c: 'USD', n: 'SPDR S&P 500 ETF', zh: '标普500 ETF（SPDR）', sec: 'ETF', ind: 'US Large Cap' },
+  { a: 'etf', m: 'US', x: 'ARCX', s: 'SPY', y: 'SPY', e: '107.SPY', c: 'USD', n: 'SPDR S&P 500 ETF', zh: '标普500 ETF（SPDR）', sec: 'ETF', ind: 'US Large Cap' },
   { a: 'etf', m: 'US', x: 'XNAS', s: 'QQQ', y: 'QQQ', e: '105.QQQ', c: 'USD', n: 'Invesco QQQ (Nasdaq-100)', zh: '纳指100 ETF', sec: 'ETF', ind: 'US Tech' },
-  { a: 'etf', m: 'US', x: 'ARCX', s: 'IWM', y: 'IWM', e: '106.IWM', c: 'USD', n: 'iShares Russell 2000 ETF', zh: '罗素2000 ETF', sec: 'ETF', ind: 'US Small Cap' },
-  { a: 'etf', m: 'US', x: 'ARCX', s: 'VOO', y: 'VOO', e: '106.VOO', c: 'USD', n: 'Vanguard S&P 500 ETF', zh: '先锋标普500 ETF', sec: 'ETF', ind: 'US Large Cap' },
-  { a: 'etf', m: 'US', x: 'XNAS', s: 'ARKK', y: 'ARKK', e: '105.ARKK', c: 'USD', n: 'ARK Innovation ETF', zh: 'ARK创新ETF', sec: 'ETF', ind: 'Disruptive Tech' },
-  { a: 'etf', m: 'US', x: 'ARCX', s: 'GLD', y: 'GLD', e: '106.GLD', c: 'USD', n: 'SPDR Gold Shares', zh: '黄金ETF（SPDR）', sec: 'ETF', ind: 'Gold' },
+  { a: 'etf', m: 'US', x: 'ARCX', s: 'IWM', y: 'IWM', e: '107.IWM', c: 'USD', n: 'iShares Russell 2000 ETF', zh: '罗素2000 ETF', sec: 'ETF', ind: 'US Small Cap' },
+  { a: 'etf', m: 'US', x: 'ARCX', s: 'VOO', y: 'VOO', e: '107.VOO', c: 'USD', n: 'Vanguard S&P 500 ETF', zh: '先锋标普500 ETF', sec: 'ETF', ind: 'US Large Cap' },
+  { a: 'etf', m: 'US', x: 'XNAS', s: 'ARKK', y: 'ARKK', e: '107.ARKK', c: 'USD', n: 'ARK Innovation ETF', zh: 'ARK创新ETF', sec: 'ETF', ind: 'Disruptive Tech' },
+  { a: 'etf', m: 'US', x: 'ARCX', s: 'GLD', y: 'GLD', e: '107.GLD', c: 'USD', n: 'SPDR Gold Shares', zh: '黄金ETF（SPDR）', sec: 'ETF', ind: 'Gold' },
   { a: 'etf', m: 'CN', x: 'CNE', s: '510300', y: '510300.SS', e: '1.510300', c: 'CNY', n: 'Huatai-PineBridge CSI 300 ETF', zh: '沪深300ETF', sec: 'ETF', ind: 'CN Large Cap' },
   { a: 'etf', m: 'CN', x: 'CNE', s: '588000', y: '588000.SS', e: '1.588000', c: 'CNY', n: 'STAR 50 ETF', zh: '科创50ETF', sec: 'ETF', ind: 'CN Tech' },
   { a: 'etf', m: 'HK', x: 'HKEX', s: '02828', y: '2828.HK', e: '116.02828', c: 'HKD', n: 'Hang Seng China Enterprises ETF', zh: '恒生中国企业ETF', sec: 'ETF', ind: 'HK Mainland-linked' },
@@ -222,19 +245,19 @@ const COMMODITY: Row[] = [
   // `101.GC00Y` (101 = COMEX, 102 = NYMEX). Contract-roll conventions differ
   // between vendors, so a futures figure is labelled as a continuous contract
   // and never presented as a spot price.
-  { a: 'commodity', m: 'US', x: 'XNYS', s: 'GC=F', y: 'GC=F', e: '101.GC00Y', c: 'USD', n: 'Gold — COMEX front month', zh: '黄金 · COMEX 主力连续', sec: 'Commodity', ind: 'Metals' },
-  { a: 'commodity', m: 'US', x: 'XNYS', s: 'SI=F', y: 'SI=F', e: '101.SI00Y', c: 'USD', n: 'Silver — COMEX front month', zh: '白银 · COMEX 主力连续', sec: 'Commodity', ind: 'Metals' },
-  { a: 'commodity', m: 'US', x: 'XNYS', s: 'HG=F', y: 'HG=F', e: '101.HG00Y', c: 'USD', n: 'Copper — COMEX front month', zh: '铜 · COMEX 主力连续', sec: 'Commodity', ind: 'Metals' },
-  { a: 'commodity', m: 'US', x: 'XNYS', s: 'CL=F', y: 'CL=F', e: '102.CL00Y', c: 'USD', n: 'WTI Crude — NYMEX front month', zh: 'WTI原油 · NYMEX 主力连续', sec: 'Commodity', ind: 'Energy' },
-  { a: 'commodity', m: 'US', x: 'XNYS', s: 'NG=F', y: 'NG=F', e: '102.NG00Y', c: 'USD', n: 'Natural Gas — NYMEX front month', zh: '天然气 · NYMEX 主力连续', sec: 'Commodity', ind: 'Energy' },
+  { a: 'commodity', m: 'US', x: 'XNYS', s: 'GC=F', y: 'GC=F', tc: 'hf_GC', e: '101.GC00Y', c: 'USD', n: 'Gold — COMEX front month', zh: '黄金 · COMEX 主力连续', sec: 'Commodity', ind: 'Metals' },
+  { a: 'commodity', m: 'US', x: 'XNYS', s: 'SI=F', y: 'SI=F', tc: 'hf_SI', e: '101.SI00Y', c: 'USD', n: 'Silver — COMEX front month', zh: '白银 · COMEX 主力连续', sec: 'Commodity', ind: 'Metals' },
+  { a: 'commodity', m: 'US', x: 'XNYS', s: 'HG=F', y: 'HG=F', tc: 'hf_HG', e: '101.HG00Y', c: 'USD', n: 'Copper — COMEX front month', zh: '铜 · COMEX 主力连续', sec: 'Commodity', ind: 'Metals' },
+  { a: 'commodity', m: 'US', x: 'XNYS', s: 'CL=F', y: 'CL=F', tc: 'hf_CL', e: '102.CL00Y', c: 'USD', n: 'WTI Crude — NYMEX front month', zh: 'WTI原油 · NYMEX 主力连续', sec: 'Commodity', ind: 'Energy' },
+  { a: 'commodity', m: 'US', x: 'XNYS', s: 'NG=F', y: 'NG=F', tc: 'hf_NG', e: '102.NG00Y', c: 'USD', n: 'Natural Gas — NYMEX front month', zh: '天然气 · NYMEX 主力连续', sec: 'Commodity', ind: 'Energy' },
 ];
 
 const FX: Row[] = [
-  { a: 'currency', m: 'US', x: 'OTC', s: 'EURUSD=X', y: 'EURUSD=X', c: 'USD', n: 'EUR/USD', zh: '欧元/美元', sec: 'FX', ind: 'Major' },
-  { a: 'currency', m: 'US', x: 'OTC', s: 'USDJPY=X', y: 'USDJPY=X', c: 'JPY', n: 'USD/JPY', zh: '美元/日元', sec: 'FX', ind: 'Major' },
-  { a: 'currency', m: 'US', x: 'OTC', s: 'GBPUSD=X', y: 'GBPUSD=X', c: 'USD', n: 'GBP/USD', zh: '英镑/美元', sec: 'FX', ind: 'Major' },
-  { a: 'currency', m: 'US', x: 'OTC', s: 'USDCNY=X', y: 'USDCNY=X', c: 'CNY', n: 'USD/CNY', zh: '美元/人民币', sec: 'FX', ind: 'Major' },
-  { a: 'currency', m: 'US', x: 'OTC', s: 'USDHKD=X', y: 'USDHKD=X', c: 'HKD', n: 'USD/HKD', zh: '美元/港币', sec: 'FX', ind: 'Pegged' },
+  { a: 'currency', m: 'US', x: 'OTC', s: 'EURUSD=X', y: 'EURUSD=X', tc: 'whEURUSD', c: 'USD', n: 'EUR/USD', zh: '欧元/美元', sec: 'FX', ind: 'Major' },
+  { a: 'currency', m: 'US', x: 'OTC', s: 'USDJPY=X', y: 'USDJPY=X', tc: 'whUSDJPY', c: 'JPY', n: 'USD/JPY', zh: '美元/日元', sec: 'FX', ind: 'Major' },
+  { a: 'currency', m: 'US', x: 'OTC', s: 'GBPUSD=X', y: 'GBPUSD=X', tc: 'whGBPUSD', c: 'USD', n: 'GBP/USD', zh: '英镑/美元', sec: 'FX', ind: 'Major' },
+  { a: 'currency', m: 'US', x: 'OTC', s: 'USDCNY=X', y: 'USDCNY=X', tc: 'whUSDCNY', c: 'CNY', n: 'USD/CNY', zh: '美元/人民币', sec: 'FX', ind: 'Major' },
+  { a: 'currency', m: 'US', x: 'OTC', s: 'USDHKD=X', y: 'USDHKD=X', tc: 'whUSDHKD', c: 'HKD', n: 'USD/HKD', zh: '美元/港币', sec: 'FX', ind: 'Pegged' },
   { a: 'currency', m: 'US', x: 'OTC', s: 'USDKRW=X', y: 'USDKRW=X', c: 'KRW', n: 'USD/KRW', zh: '美元/韩元', sec: 'FX', ind: 'Major' },
 ];
 

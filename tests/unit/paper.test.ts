@@ -203,6 +203,89 @@ describe('Tom Account paper trading', () => {
     expect(summary.account.resetAt).toBe(T0 + 5);
   });
 
+  it('an immediate limit fill never releases another order’s cash', async () => {
+    const buy = { instrumentId: AAPL, side: 'buy', type: 'limit', quantity: 900, limitPrice: 100 } as const;
+    const opts = { quote: quote(AAPL, 110, 'USD'), now: T0 };
+    await placePaperOrder(buy, opts);
+    await placePaperOrder({ ...buy, quantity: 80, limitPrice: 125 }, opts);
+    const wallet = (await buildPaperSummary({ now: T0 })).cash.find(c => c.currency === 'USD');
+    expect(wallet).toMatchObject({ balance: 91200, reserved: 90000, available: 1200 });
+    expect(await placePaperOrder({ ...buy, quantity: 20 }, opts)).toMatchObject({ ok: false, code: 'insufficient-cash' });
+    put('quote', AAPL, quote(AAPL, 100, 'USD'), 60_000, 'eastmoney');
+    expect(evaluateOpenOrders(T0)).toBe(1);
+    expect((await buildPaperSummary({ now: T0 })).cash.find(c => c.currency === 'USD')).toMatchObject({ balance: 1200, reserved: 0 });
+  });
+
+  it('keeps every active order visible and cancellable beyond the history window', async () => {
+    const opts = { quote: null, now: T0 };
+    const buy = { instrumentId: AAPL, side: 'buy', type: 'limit', quantity: 1, limitPrice: 10 } as const;
+    const first = await placePaperOrder(buy, opts);
+    for (let i = 0; i < 101; i++) await placePaperOrder({ ...buy, side: 'sell' }, opts);
+    const summary = await buildPaperSummary({ now: T0 });
+    expect(summary.openOrders.map(o => o.id)).toEqual([first.order!.id]);
+    expect(cancelPaperOrder(summary.openOrders[0].id).ok).toBe(true);
+    expect((await buildPaperSummary()).cash.find(c => c.currency === 'USD')?.reserved).toBe(0);
+  });
+
+  it('does not create money from a sub-epsilon naked sell or cross a limit by rounding', async () => {
+    const opts = { quote: quote(AAPL, 100, 'USD'), now: T0 };
+    expect((await placePaperOrder({ instrumentId: AAPL, side: 'sell', type: 'market', quantity: 1e-9 }, opts)).ok).toBe(false);
+    expect(limitCrosses({ side: 'buy', limitPrice: 100 }, 100.0000000001)).toBe(false);
+  });
+
+  it('refuses stale, cross-instrument or synthetic fills and reclassifies cached prints at execution', async () => {
+    const buy = { instrumentId: AAPL, side: 'buy', type: 'market', quantity: 1 } as const;
+    for (const q of [quote(AAPL, 100, 'USD', { quality: 'stale' }), quote(MOUTAI, 100, 'CNY'), quote(AAPL, 100, 'USD', { provider: 'demo', quality: 'demo', tier: 'demo' })]) {
+      expect(await placePaperOrder(buy, { quote: q, now: T0 })).toMatchObject({ ok: false });
+    }
+    await placePaperOrder({ ...buy, type: 'limit', limitPrice: 110 }, { quote: null, now: T0 });
+    put('quote', AAPL, quote(AAPL, 100, 'USD'), 60_000, 'eastmoney');
+    expect(evaluateOpenOrders(T0 + 31 * 60_000)).toBe(0);
+  });
+
+  it('does not report a cash-only equity or zero P&L when a held USD symbol lacks a mark', async () => {
+    await placePaperOrder({ instrumentId: AAPL, side: 'buy', type: 'market', quantity: 1 }, { quote: quote(AAPL, 100, 'USD'), now: T0 });
+    const summary = await buildPaperSummary({ now: T0 });
+    expect(summary.totals).toMatchObject({ equityBase: null, positionsBase: null, unrealizedPnlBase: null, cashBase: 99900 });
+  });
+
+  it('replays an identical client request once, rejects changed terms and blocks old tickets after reset', async () => {
+    const buy = { instrumentId: AAPL, side: 'buy', type: 'market', quantity: 1, requestId: 'e1813377-4f88-40fb-9221-4a99895f00ae', resetAt: null } as const;
+    const opts = { quote: quote(AAPL, 100, 'USD'), now: T0 };
+    const first = await placePaperOrder(buy, opts);
+    expect((await placePaperOrder(buy, opts)).order?.id).toBe(first.order?.id);
+    expect(await placePaperOrder({ ...buy, quantity: 2 }, opts)).toMatchObject({ ok: false, code: 'request-conflict' });
+    expect((await buildPaperSummary()).positions[0].quantity).toBe(1);
+    resetPaperAccount(T0 + 1);
+    expect(await placePaperOrder(buy, opts)).toMatchObject({ ok: false, code: 'account-reset' });
+    expect((await buildPaperSummary()).orders).toHaveLength(0);
+  });
+
+  it('rejects a submission that was waiting on a quote when another window reset', async () => {
+    // Even a cache hit yields to the microtask queue before opening the write transaction.
+    const now = Date.now();
+    put('quote', AAPL, quote(AAPL, 100, 'USD', { receivedAt: now, exchangeTimestamp: Math.floor(now / 1000) }), 60_000, 'eastmoney');
+    const pending = placePaperOrder({ instrumentId: AAPL, side: 'buy', type: 'market', quantity: 1 });
+    resetPaperAccount(now);
+    expect(await pending).toMatchObject({ ok: false, code: 'account-reset' });
+    expect((await buildPaperSummary()).orders).toHaveLength(0);
+  });
+
+  it('keeps two overlapping sends with the same id from reserving twice', async () => {
+    const now = Date.now();
+    put('quote', AAPL, quote(AAPL, 100, 'USD', { receivedAt: now, exchangeTimestamp: Math.floor(now / 1000) }), 60_000, 'eastmoney');
+    const order = { instrumentId: AAPL, side: 'buy', type: 'limit', quantity: 5, limitPrice: 80, requestId: 'overlapping-sends-001' } as const;
+    const [one, two] = await Promise.all([placePaperOrder(order), placePaperOrder(order)]);
+    expect(one.order?.status).toBe('open');
+    expect(two.order?.id).toBe(one.order?.id);
+    const summary = await buildPaperSummary();
+    expect(summary.openOrders).toHaveLength(1);
+    expect(summary.cash.find(c => c.currency === 'USD')?.reserved).toBe(400);
+    cancelPaperOrder(one.order!.id);
+    expect((await placePaperOrder(order)).order?.status).toBe('cancelled');
+    expect((await buildPaperSummary()).openOrders).toHaveLength(0);
+  });
+
   it('reports missing FX rates instead of silently adding currencies', async () => {
     await placePaperOrder({ instrumentId: MOUTAI, side: 'buy', type: 'market', quantity: 100 }, { quote: quote(MOUTAI, 1200, 'CNY'), now: T0 });
     const summary = await buildPaperSummary({ baseCurrency: 'USD', now: T0 + 1 });

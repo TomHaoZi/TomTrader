@@ -249,7 +249,7 @@ export class ThsProvider implements MarketDataProvider {
       });
       if (!res.ok) {
         if (res.error.kind === 'rate-limit') {
-          return out.length ? ok(out) : err('rate-limited', res.error.message, res.error.retryAfterMs);
+          return out.length ? ok(out) : err(res.error.local ? 'backpressure' : 'rate-limited', res.error.message, res.error.retryAfterMs);
         }
         // A clean 404 / 4xx for one symbol is not a feed outage: skip it and
         // let the remaining failover providers answer for that instrument.
@@ -280,7 +280,7 @@ export class ThsProvider implements MarketDataProvider {
       retries: 1,
       timeoutMs: 12_000,
     });
-    if (!res.ok) return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+    if (!res.ok) return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
     if (res.res.status !== 200) return err('not-found', `10jqka returned HTTP ${res.res.status} for ${instrument.id}`);
     const payload = parseThsJsonp(res.res.body) as { data?: string } | null;
     const tz = EXCHANGES[instrument.exchange]?.timezone ?? 'Asia/Shanghai';

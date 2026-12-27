@@ -265,7 +265,7 @@ export class YahooProvider implements MarketDataProvider {
         if (res.error.status === 401 || res.error.status === 403) invalidateSession();
         if (c === 0) {
           if (res.error.status === 401 || res.error.status === 403) { yahooCooldown(30 * 60_000); return err('unsupported', 'Yahoo access refused; no alternate endpoint is used to bypass the refusal.'); }
-          return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+          return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
         }
         continue; // partial success is better than nothing, and is labelled
       }
@@ -302,7 +302,7 @@ export class YahooProvider implements MarketDataProvider {
       retries: 2,
       timeoutMs: 15_000,
     });
-    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
+    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
 
     const result = res.data.chart?.result?.[0];
     if (!result?.timestamp?.length) {
@@ -377,7 +377,7 @@ export class YahooProvider implements MarketDataProvider {
       retries: 2,
       timeoutMs: 10_000,
     });
-    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
+    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
 
     const rows = res.data.quotes ?? [];
     const results: SearchResult[] = [];
@@ -422,7 +422,7 @@ export class YahooProvider implements MarketDataProvider {
       retries: 2,
       timeoutMs: 12_000,
     });
-    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
+    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
 
     const r = res.data.quoteSummary?.[0];
     if (!r) return err('not-found', `${symbol}: no fundamentals`);
@@ -475,7 +475,7 @@ export class YahooProvider implements MarketDataProvider {
       retries: 2,
       timeoutMs: 10_000,
     });
-    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
+    if (!res.ok) { if (res.error.kind === 'rate-limit') yahooCooldown(Math.max(res.error.retryAfterMs ?? 0, 30 * 60_000)); return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs); }
 
     const items = (res.data.news ?? [])
       .filter((n) => n.title && n.link && n.providerPublishTime)

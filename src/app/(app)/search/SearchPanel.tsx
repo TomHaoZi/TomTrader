@@ -1,14 +1,14 @@
 'use client';
 import { Page } from '@/components/Page';
 import { ChangeText,PriceText,StateBadge,displayName } from '@/components/quote';
-import { EmptyState,Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { EmptyState,ErrorState,Spinner } from '@/components/ui';
+import { useImeComposition } from '@/lib/hooks';
 import { assetLabel,marketName } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
-import type { SearchResponse } from '@/shared/api';
+import { useInstrumentSearch } from '@/lib/useInstrumentSearch';
 import Link from 'next/link';
 import { useRouter,useSearchParams } from 'next/navigation';
-import { useCallback,useEffect,useState } from 'react';
+import { useRef,useState } from 'react';
 
 /**
  * `/search?q=` exists for three reasons: a keyboard-less entry point on touch,
@@ -19,26 +19,15 @@ export function SearchServerPage() {
   const router = useRouter();
   const params = useSearchParams();
   const q = params.get('q') ?? '';
-  const [result, setResult] = useState<SearchResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [text, setText] = useState(q);
-
-  const run = useCallback(async (query: string) => {
-    if (!query.trim()) {
-      setResult(null);
-      return;
-    }
-    setLoading(true);
-    const res = await api.search(query);
-    setResult(res.data);
-    setLoading(false);
-    if (res.error) router.replace(`/search?q=${encodeURIComponent(query)}&err=${encodeURIComponent(res.error)}`);
-  }, [router]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => void run(q), 0);
-    return () => clearTimeout(timer);
-  }, [q, run]);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [typed, setTyped] = useState<{ q: string; nonEmpty: boolean } | null>(null);
+  const ime = useImeComposition();
+  // The URL is the query. One request per `q`, cancelled when it changes, so a
+  // slow answer for the previous query can never overwrite this one.
+  const { result, error, loading, retry } = useInstrumentSearch(q, { delayMs: 0 });
+  // The box is uncontrolled and keyed by `q`, so back and forward put the
+  // URL's query back in it without an effect that would fight the typist.
+  const hasText = typed && typed.q === q ? typed.nonEmpty : q !== '';
 
   return (
     <Page
@@ -48,30 +37,62 @@ export function SearchServerPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          router.push(`/search?q=${encodeURIComponent(text)}`);
+          // Enter that commits an IME candidate is not a submit.
+          if (ime.composing) return;
+          const next = (inputRef.current?.value ?? '').trim();
+          if (!next) return;
+          router.push(`/search?q=${encodeURIComponent(next)}`);
         }}
         className="flex gap-2"
       >
-        <input
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={t('search.placeholder')}
-          className="h-[32px] flex-1 rounded-[var(--t-radius-sm)] border border-line bg-surface px-2.5 text-[13px] outline-none focus:border-accent"
-        />
-        <button type="submit" className="h-[32px] rounded-[var(--t-radius-sm)] border border-accent bg-accent px-3 text-[12px] font-medium text-accent-ink">
-          {t('common.add')}
+        <div className="relative flex-1">
+          <input
+            key={q}
+            ref={inputRef}
+            autoFocus
+            defaultValue={q}
+            onChange={(e) => setTyped({ q, nonEmpty: e.target.value !== '' })}
+            onCompositionStart={ime.onCompositionStart}
+            onCompositionEnd={ime.onCompositionEnd}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && ime.isComposingEvent(e)) e.preventDefault();
+            }}
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.placeholder')}
+            className="h-[40px] w-full rounded-[var(--t-radius-sm)] border border-line bg-surface pl-2.5 pr-10 text-[14px] outline-none focus:border-accent"
+          />
+          {hasText ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (inputRef.current) {
+                  inputRef.current.value = '';
+                  inputRef.current.focus();
+                }
+                setTyped({ q, nonEmpty: false });
+              }}
+              aria-label={t('search.clear')}
+              className="absolute right-1 top-1/2 flex h-[32px] w-[32px] -translate-y-1/2 items-center justify-center rounded-[2px] text-[18px] leading-none text-ink-faint hover:text-ink"
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+        <button type="submit" className="h-[40px] shrink-0 rounded-[var(--t-radius-sm)] border border-accent bg-accent px-4 text-[13px] font-medium text-accent-ink">
+          {t('search.submit')}
         </button>
       </form>
+      {result?.degraded && result.results.length ? <p data-search-degraded className="text-[10.5px] text-[var(--t-warn)]">{t('search.remoteUnavailable')}</p> : null}
 
       {loading ? <Spinner label={t('search.loading')} /> : null}
-      {!loading && !result?.results.length && q ? (
+      {error && !loading ? <ErrorState title={t('search.error', { msg: error })} onRetry={retry} /> : null}
+      {!loading && !error && q && result && !result.results.length ? (
         <EmptyState title={t('search.noResults', { q })} body={t('search.noResultsHint')} />
       ) : null}
       {result?.issue ? <p className="text-[11px] text-[var(--t-warn)]">{t('search.error', { msg: result.issue })}</p> : null}
 
       <div className="divide-y divide-line rounded-[var(--t-radius)] border border-line bg-surface">
-        {(result?.results ?? []).map((row) => (
+        {(loading ? [] : result?.results ?? []).map((row) => (
           <Link key={row.instrument.id} href={`/stocks/${encodeURIComponent(row.instrument.id)}`} className="flex items-center gap-3 px-3 py-2 no-underline hover:bg-surface-alt">
             <div className="w-[80px] shrink-0">
               <p className="num text-[13px] font-semibold text-ink">{row.instrument.displaySymbol}</p>
@@ -84,8 +105,8 @@ export function SearchServerPage() {
               </p>
             </div>
             {row.status ? <StateBadge status={row.status} /> : null}
-            <div className="w-[70px] text-right"><PriceText snapshot={{ instrument: row.instrument, quote: row.quote, status: row.status ?? undefined } as never} /></div>
-            <div className="w-[64px] text-right"><ChangeText snapshot={{ instrument: row.instrument, quote: row.quote, status: row.status ?? undefined } as never} showGlyph={false} /></div>
+            <div className="min-w-[70px] shrink-0 whitespace-nowrap text-right"><PriceText snapshot={{ instrument: row.instrument, quote: row.quote, status: row.status ?? undefined } as never} /></div>
+            <div className="min-w-[64px] shrink-0 whitespace-nowrap text-right"><ChangeText snapshot={{ instrument: row.instrument, quote: row.quote, status: row.status ?? undefined } as never} showGlyph={false} /></div>
           </Link>
         ))}
       </div>

@@ -8,7 +8,8 @@ import type {
 import { peek } from './cache';
 import { getDb } from './db';
 import { convert } from './providers/fx';
-import { fx, getSnapshots, resolveInstrument } from './service';
+import { qualityIsTrustworthy } from './freshness';
+import { fx, getSnapshots, isDemoMode, resolveInstrument, snapshotOf } from './service';
 import type { CurrencyCode, DataQuality, Quote } from './types';
 import { randomUUID } from 'node:crypto';
 
@@ -60,6 +61,9 @@ export interface PlaceOrderInput {
   type: PaperOrderType;
   quantity: number;
   limitPrice?: number | null;
+  /** Reuse for a retry whose original response was lost. */
+  requestId?: string;
+  resetAt?: number | null;
 }
 
 export type PlaceOrderResult =
@@ -159,6 +163,18 @@ function cashRow(currency: string): CashRow {
   return row;
 }
 
+// Derive holds from the active ledger, including for pre-fix accounts whose
+// stored reserved amount may have been reduced by an unrelated instant fill.
+function reservedCash(currency: string, except: string): number {
+  const row = getDb().prepare(`SELECT COALESCE(SUM(quantity * limit_price), 0) AS amount
+    FROM paper_order WHERE status='open' AND side='buy' AND currency=? AND id<>?`).get(currency, except);
+  return Number(row?.amount ?? 0);
+}
+
+export function openPaperInstruments(): string[] {
+  return getDb().prepare("SELECT DISTINCT instrument_id FROM paper_order WHERE status='open'").all().map(r => String(r.instrument_id));
+}
+
 /** Quantity of an instrument already committed to open sell orders (excluding one order id). */
 function reservedShares(instrumentId: string, excludeOrderId?: string): number {
   const rows = getDb().prepare("SELECT id, quantity FROM paper_order WHERE instrument_id = ? AND side = 'sell' AND status = 'open'").all(instrumentId) as unknown as { id: string; quantity: number }[];
@@ -209,15 +225,12 @@ function applyFill(order: OrderRow, fillPrice: number, quote: Quote | null, now:
   const cash = cashRow(currency);
   let realized: number | null = null;
 
-  // Release any cash reserved when a limit buy was placed.
-  let reserved = cash.reserved;
+  const reserved = reservedCash(currency, order.id);
   let balance = cash.balance;
-  if (order.type === 'limit' && order.side === 'buy' && order.limit_price !== null) {
-    reserved = Math.max(0, reserved - qty * order.limit_price);
-  }
 
   if (order.side === 'buy') {
     balance -= qty * fillPrice;
+    if (balance < reserved && reserved - balance <= Number.EPSILON * Math.abs(cash.balance) * 8) balance = reserved;
     db.prepare('UPDATE paper_cash SET balance = ?, reserved = ? WHERE currency = ?').run(balance, reserved, currency);
     const pos = db.prepare('SELECT * FROM paper_position WHERE instrument_id = ?').get(order.instrument_id) as PositionRow | undefined;
     if (pos) {
@@ -271,15 +284,22 @@ function rejectOrder(id: string, reason: string, now: number): void {
   getDb().prepare("UPDATE paper_order SET status = 'rejected', reason = ?, updated_at = ? WHERE id = ?").run(reason, now, id);
 }
 
-function quoteFromCache(instrumentId: string): Quote | null {
-  const q = peek<Quote>('quote', instrumentId)?.value ?? null;
-  return q && Number.isFinite(q.last) && q.last > 0 ? q : null;
+function executable(q: Quote | null, id: string, currency: string): q is Quote {
+  if (!q || q.instrumentId !== id || q.currency !== currency || !Number.isFinite(q.last) || q.last <= 0) return false;
+  if (isDemoMode()) return q.provider === 'demo' && q.quality === 'demo';
+  return q.provider !== 'demo' && q.tier !== 'demo' && qualityIsTrustworthy(q.quality);
+}
+
+// Only tolerate round-off at the scale of the actual balance. An absolute
+// tolerance would let a zero wallet/position fund arbitrarily small orders.
+function covers(free: number, needed: number): boolean {
+  return free > 0 && Number.isFinite(needed) && needed > 0 && needed - free <= 8 * Number.EPSILON * free;
 }
 
 /** Does this quote cross the order's limit? */
 export function limitCrosses(order: Pick<PaperOrder, 'side' | 'limitPrice'>, last: number): boolean {
   if (order.limitPrice === null || !Number.isFinite(last)) return false;
-  return order.side === 'buy' ? last <= order.limitPrice + EPS : last >= order.limitPrice - EPS;
+  return order.side === 'buy' ? last <= order.limitPrice : last >= order.limitPrice;
 }
 
 /**
@@ -288,8 +308,7 @@ export function limitCrosses(order: Pick<PaperOrder, 'side' | 'limitPrice'>, las
  * otherwise rest as open orders with cash/shares reserved.
  */
 export async function placePaperOrder(input: PlaceOrderInput, opts: { now?: number; quote?: Quote | null } = {}): Promise<PlaceOrderResult> {
-  ensurePaperAccount();
-  const now = opts.now ?? Date.now();
+  const account = ensurePaperAccount();
   const reject = (code: string, message: string, orderRow?: OrderRow): PlaceOrderResult => ({
     ok: false,
     code,
@@ -300,7 +319,7 @@ export async function placePaperOrder(input: PlaceOrderInput, opts: { now?: numb
   if (!input || typeof input !== 'object') return reject('bad-request', 'Order must be an object.');
   if (input.side !== 'buy' && input.side !== 'sell') return reject('bad-request', 'side must be buy or sell.');
   if (input.type !== 'market' && input.type !== 'limit') return reject('bad-request', 'type must be market or limit.');
-  if (typeof input.quantity !== 'number' || !Number.isFinite(input.quantity) || input.quantity <= 0 || input.quantity > 1e9) {
+  if (typeof input.quantity !== 'number' || !Number.isFinite(input.quantity) || input.quantity <= EPS || input.quantity > 1e9) {
     return reject('bad-quantity', 'Quantity must be a positive number.');
   }
   const instrument = resolveInstrument(String(input.instrumentId ?? ''));
@@ -311,22 +330,34 @@ export async function placePaperOrder(input: PlaceOrderInput, opts: { now?: numb
     }
   }
 
-  // Resolve the real quote to trade against. Market orders require one.
-  let quote: Quote | null = null;
-  if (opts.quote !== undefined) {
-    quote = opts.quote && Number.isFinite(opts.quote.last) && opts.quote.last > 0 ? opts.quote : null;
-  } else {
-    const snaps = await getSnapshots([instrument.id], { mode: 'await', deadlineMs: 6_000 });
-    const q = snaps[0]?.quote ?? null;
-    quote = q && Number.isFinite(q.last) && q.last > 0 ? q : null;
-  }
-
   const currency = instrument.currency;
-  const db = getDb();
-  const id = `po_${randomUUID()}`;
   const limitPrice = input.type === 'limit' ? (input.limitPrice as number) : null;
-
+  if (input.requestId !== undefined && (typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(input.requestId))) {
+    return reject('bad-request', 'Invalid request id.');
+  }
+  const id = `po_${input.requestId ?? randomUUID()}`;
+  const replay = (): PlaceOrderResult | null => {
+    if (input.resetAt !== undefined && input.resetAt !== account.reset_at) return reject('account-reset', 'Account has been reset.');
+    const old = getOrderRow(id);
+    if (!old) return null;
+    if (old.instrument_id !== instrument.id || old.type !== input.type || old.side !== input.side || old.quantity !== input.quantity || old.limit_price !== limitPrice) {
+      return reject('request-conflict', 'Request id already used with different terms.');
+    }
+    return old.status === 'rejected' ? reject(old.reason ?? 'rejected', 'Order rejected.', old) : { ok: true, order: rowToOrder(old) };
+  };
+  const prior = replay();
+  if (prior) return prior;
+  const candidate = opts.quote !== undefined ? opts.quote : (await getSnapshots([instrument.id], { mode: 'await', deadlineMs: 6_000 }))[0]?.quote ?? null;
+  const quote = executable(candidate, instrument.id, currency) ? candidate : null;
+  const now = opts.now ?? Date.now();
+  const db = getDb();
   return tx((): PlaceOrderResult => {
+    // Another tab may have reset/restored the ledger or submitted this same
+    // request while we awaited the provider. Recheck under the write lock.
+    const current = db.prepare('SELECT created_at, reset_at FROM paper_account WHERE id=?').get(PAPER_ACCOUNT_ID);
+    if (current?.created_at !== account.created_at || current.reset_at !== account.reset_at) return reject('account-reset', 'Account has changed.');
+    const duplicate = replay();
+    if (duplicate) return duplicate;
     // Insert as a pending row first so every attempt (including a rejection)
     // leaves an auditable record in the order history.
     db.prepare(
@@ -340,11 +371,12 @@ export async function placePaperOrder(input: PlaceOrderInput, opts: { now?: numb
     }
 
     const cash = cashRow(currency);
-    const available = cash.balance - cash.reserved;
+    const reserved = reservedCash(currency, id);
+    const available = cash.balance - reserved;
     const buyUnit = input.type === 'market' ? quote!.last : limitPrice!;
     if (input.side === 'buy') {
       const required = input.quantity * buyUnit;
-      if (required > available + 1e-6) {
+      if (!covers(available, required)) {
         rejectOrder(id, 'insufficient-cash', now);
         return reject('insufficient-cash', `Not enough virtual ${currency} cash: need ${required.toFixed(2)}, available ${available.toFixed(2)}.`, getOrderRow(id));
       }
@@ -352,7 +384,7 @@ export async function placePaperOrder(input: PlaceOrderInput, opts: { now?: numb
       const pos = db.prepare('SELECT * FROM paper_position WHERE instrument_id = ?').get(instrument.id) as PositionRow | undefined;
       const held = pos?.quantity ?? 0;
       const free = held - reservedShares(instrument.id, id);
-      if (input.quantity > free + 1e-9) {
+      if (!covers(free, input.quantity)) {
         rejectOrder(id, 'insufficient-position', now);
         return reject('insufficient-position', `Not enough shares to sell: held ${held}, available to sell ${free}.`, getOrderRow(id));
       }
@@ -370,7 +402,7 @@ export async function placePaperOrder(input: PlaceOrderInput, opts: { now?: numb
       return { ok: true, order: rowToOrder(getOrderRow(id)!) };
     }
     if (input.side === 'buy') {
-      db.prepare('UPDATE paper_cash SET reserved = reserved + ? WHERE currency = ?').run(input.quantity * limitPrice!, currency);
+      db.prepare('UPDATE paper_cash SET reserved = ? WHERE currency = ?').run(reserved + input.quantity * limitPrice!, currency);
     }
     return { ok: true, order: rowToOrder(getOrderRow(id)!) };
   });
@@ -385,13 +417,25 @@ export function evaluateOpenOrders(now = Date.now()): number {
   const open = getDb().prepare("SELECT * FROM paper_order WHERE status = 'open' ORDER BY created_at").all() as unknown as OrderRow[];
   let filled = 0;
   for (const row of open) {
-    const quote = quoteFromCache(row.instrument_id);
-    if (!quote) continue;
+    const cached = peek<Quote>('quote', row.instrument_id)?.value ?? null;
+    const instrument = resolveInstrument(row.instrument_id);
+    if (!instrument || instrument.currency !== row.currency || !executable(cached, row.instrument_id, row.currency)) continue;
+    const quote = snapshotOf(instrument, cached, now).quote;
+    if (!executable(quote, row.instrument_id, row.currency)) continue;
     const order = rowToOrder(row);
     if (!limitCrosses(order, quote.last)) continue;
     tx(() => {
       const fresh = getOrderRow(row.id);
       if (!fresh || fresh.status !== 'open') return;
+      // Older releases could under-reserve. Never overdraw even on an
+      // already affected account: keep uncovered limits cancellable.
+      if (fresh.side === 'buy') {
+        const free = cashRow(fresh.currency).balance - reservedCash(fresh.currency, fresh.id);
+        if (!covers(free, fresh.quantity * quote.last)) return;
+      } else {
+        const position = getDb().prepare('SELECT quantity FROM paper_position WHERE instrument_id=?').get(fresh.instrument_id);
+        if (!covers(Number(position?.quantity ?? 0) - reservedShares(fresh.instrument_id, fresh.id), fresh.quantity)) return;
+      }
       applyFill(fresh, quote.last, quote, now);
       filled += 1;
     });
@@ -406,8 +450,7 @@ export function cancelPaperOrder(id: string, now = Date.now()): { ok: boolean; c
     if (!row) return { ok: false, code: 'not-found', order: null };
     if (row.status !== 'open') return { ok: false, code: 'not-open', order: rowToOrder(row) };
     if (row.side === 'buy' && row.type === 'limit' && row.limit_price !== null) {
-      const cash = cashRow(row.currency);
-      const reserved = Math.max(0, cash.reserved - row.quantity * row.limit_price);
+      const reserved = reservedCash(row.currency, row.id);
       getDb().prepare('UPDATE paper_cash SET reserved = ? WHERE currency = ?').run(reserved, row.currency);
     }
     getDb().prepare("UPDATE paper_order SET status = 'cancelled', updated_at = ? WHERE id = ?").run(now, id);
@@ -422,11 +465,11 @@ export function resetPaperAccount(now = Date.now()): void {
   tx(() => {
     db.exec('DELETE FROM paper_order');
     db.exec('DELETE FROM paper_position');
-    db.exec('UPDATE paper_cash SET reserved = 0');
+    db.exec('UPDATE paper_cash SET balance = 0, reserved = 0');
     for (const [currency, balance] of Object.entries(STARTING_BALANCES)) {
       db.prepare('INSERT INTO paper_cash (currency, balance, reserved) VALUES (?, ?, 0) ON CONFLICT(currency) DO UPDATE SET balance = excluded.balance, reserved = 0').run(currency, balance);
     }
-    db.prepare('UPDATE paper_account SET reset_at = ? WHERE id = ?').run(now, PAPER_ACCOUNT_ID);
+    db.prepare('UPDATE paper_account SET reset_at = MAX(COALESCE(reset_at + 1, 0), ?) WHERE id = ?').run(now, PAPER_ACCOUNT_ID);
   });
 }
 
@@ -447,6 +490,7 @@ export interface PaperSummaryOptions {
  * with the same explicit FX rule the Portfolio page uses.
  */
 export async function buildPaperSummary(opts: PaperSummaryOptions = {}): Promise<PaperSummary> {
+  const { rate: fxRate, issue: fxIssue } = await fx();
   const account = ensurePaperAccount();
   const now = opts.now ?? Date.now();
   const baseCurrency = opts.baseCurrency ?? 'USD';
@@ -455,14 +499,17 @@ export async function buildPaperSummary(opts: PaperSummaryOptions = {}): Promise
   const db = getDb();
   const cashRows = db.prepare('SELECT * FROM paper_cash ORDER BY currency').all() as unknown as CashRow[];
   const positionRows = db.prepare('SELECT * FROM paper_position ORDER BY updated_at DESC').all() as unknown as PositionRow[];
-  const orderRows = db.prepare('SELECT * FROM paper_order ORDER BY created_at DESC, rowid DESC LIMIT 100').all() as unknown as OrderRow[];
+  const openRows = db.prepare("SELECT * FROM paper_order WHERE status='open' ORDER BY created_at DESC, rowid DESC").all() as unknown as OrderRow[];
 
+  const orders = listPaperOrders();
+  const holds = new Map<string, number>();
+  for (const o of openRows) {
+    if (o.side === 'buy' && o.limit_price !== null) holds.set(o.currency, (holds.get(o.currency) ?? 0) + o.quantity * o.limit_price);
+  }
   const activePositions = positionRows.filter((p) => p.quantity > EPS);
-  const ids = [...new Set([...activePositions.map((p) => p.instrument_id), ...orderRows.filter((o) => o.status === 'open').map((o) => o.instrument_id)])];
+  const ids = [...new Set([...activePositions.map((p) => p.instrument_id), ...openRows.map((o) => o.instrument_id)])];
   const snapshots = ids.length ? await getSnapshots(ids, { mode: 'stale' }) : [];
   const snapById = new Map(snapshots.map((s) => [s.instrument.id, s]));
-  const { rate: fxRate, issue: fxIssue } = await fx();
-
   const positions: PaperPosition[] = activePositions.map((p) => {
     const instrument = resolveInstrument(p.instrument_id);
     const snap = snapById.get(p.instrument_id) ?? null;
@@ -519,20 +566,22 @@ export async function buildPaperSummary(opts: PaperSummaryOptions = {}): Promise
     if (Math.abs(p.realized_pnl) < EPS) continue;
     realizedBase = add(realizedBase, p.realized_pnl, p.currency as CurrencyCode);
   }
-  const equityBase = cashBase + positionsBase;
+  // Don't turn an unavailable mark into a 100% loss. Positions already
+  // explicitly excluded for missing FX do not invalidate the covered subtotal.
+  const incomplete = positions.some(p => p.last === null && !missingFx.has(p.currency));
+  const equityBase = incomplete ? null : cashBase + positionsBase;
 
   for (const p of positions) {
-    p.weight = p.marketValueBase !== null && positionsBase ? (p.marketValueBase / positionsBase) * 100 : null;
+    p.weight = !incomplete && p.marketValueBase !== null && positionsBase ? (p.marketValueBase / positionsBase) * 100 : null;
   }
 
   const cash: PaperCash[] = cashRows.map((c) => ({
     currency: c.currency as CurrencyCode,
     balance: c.balance,
-    reserved: c.reserved,
-    available: c.balance - c.reserved,
+    reserved: holds.get(c.currency) ?? 0,
+    available: Math.max(0, c.balance - (holds.get(c.currency) ?? 0)),
   }));
 
-  const orders = orderRows.map(rowToOrder);
   const starting = JSON.parse(account.starting_balances) as Record<string, number>;
 
   return {
@@ -540,7 +589,7 @@ export async function buildPaperSummary(opts: PaperSummaryOptions = {}): Promise
       id: account.id,
       name: account.name,
       simulated: true,
-      note: 'Paper trading only — simulated virtual money, fills at real quotes, no orders are sent to any broker.',
+      note: isDemoMode() ? 'Paper trading only — synthetic Demo quotes, no broker orders.' : 'Paper trading only — simulated virtual money, fills at real quotes, no orders are sent to any broker.',
       createdAt: account.created_at,
       resetAt: account.reset_at,
     },
@@ -548,14 +597,14 @@ export async function buildPaperSummary(opts: PaperSummaryOptions = {}): Promise
     startingBalances: starting as Partial<Record<CurrencyCode, number>>,
     cash,
     positions,
-    openOrders: orders.filter((o) => o.status === 'open'),
+    openOrders: openRows.map(rowToOrder),
     orders,
     totals: {
       equityBase,
       cashBase,
-      positionsBase,
+      positionsBase: incomplete ? null : positionsBase,
       costBase,
-      unrealizedPnlBase: unrealizedBase,
+      unrealizedPnlBase: incomplete ? null : unrealizedBase,
       realizedPnlBase: realizedBase,
       missingFx: [...missingFx],
     },

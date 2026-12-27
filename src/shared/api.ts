@@ -39,8 +39,27 @@ export interface OverviewResponse {
   currencies: QuoteSnapshot[];
   clock: ClockRow[];
   sources: SourceHealth[];
-  /** True when the first paint came from disk rather than a live fetch. */
+  /** True when the board has no fresh value for a venue that is trading — see `isServedFromCache`. */
   servedFromCache: boolean;
+}
+
+/**
+ * True when the board carries nothing a live fetch delivered: every priced row
+ * is `cached`/`stale` while at least one venue is trading.
+ *
+ * `cached` is also the honest label for a venue whose session has finished, so
+ * "any cached row" was true at almost every hour of the day and told the reader
+ * nothing. One closed venue must not make the page claim the whole board is
+ * saved data — each row already carries its own badge. The page-level warning
+ * is for the case a reader can act on: a venue is open and we hold no fresh
+ * value for it.
+ */
+export function isServedFromCache(snapshots: Pick<QuoteSnapshot, 'quote' | 'status'>[]): boolean {
+  const priced = snapshots.filter((s) => s.quote !== null);
+  if (!priced.length) return false;
+  const anyOpen = priced.some((s) => s.status.state === 'open');
+  const allFromDisk = priced.every((s) => s.quote!.quality === 'cached' || s.quote!.quality === 'stale');
+  return anyOpen && allFromDisk;
 }
 
 export interface ClockRow {
@@ -51,7 +70,13 @@ export interface ClockRow {
   sessionOpenAt: number | null;
   sessionCloseAt: number | null;
   /** Segments for the exchange-local day that contains "now", plus the next day. */
-  timeline: { openAt: number; closeAt: number; date: string; earlyClose: boolean; holiday: string | null }[];
+  timeline: { openAt: number; closeAt: number; date: string; earlyClose: boolean; lateOpen: boolean; holiday: string | null }[];
+  /**
+   * Pre- and post-auction windows of the venue day (empty when the venue has
+   * none) — the SAME helper (`extendedWindows`) feeds the status machine and
+   * the client-side lite clock, so API consumers and the UI can never drift.
+   */
+  extendedToday: { openAt: number; closeAt: number; kind: 'pre' | 'after' }[];
   headline: { instrumentId: string; changePercent: number | null } | null;
 }
 
@@ -64,6 +89,10 @@ export interface SourceHealth {
   lastError: string | null;
   consecutiveErrors: number;
   cooldownMs: number;
+  /** True while a failed capability's cooldown window is still open right now,
+   * even when another capability answers (`ok` can be true at the same time).
+   * The server always sends it; older mocked frames may omit it. */
+  cooling?: boolean;
   tier: FeedTier;
   note: string;
 }
@@ -80,6 +109,9 @@ export interface BarsResponse {
   /** The vendor series; null when nothing could be fetched or restored. */
   series: Bars | null;
   issue: string | null;
+  /** When `series` is null: the nearest range with stored history, so the
+   *  empty state can offer one honest way out instead of a blank canvas. */
+  availableRange?: BarRange | null;
   /** Chart-axis encoding applied server-side so the axis reads exchange-local time. */
   axisTimezone: string;
   axisOffsetMinutes: number;
@@ -96,6 +128,8 @@ export interface SearchResponse {
   source: 'local' | 'local+vendor' | 'vendor';
   tookMs: number;
   issue: string | null;
+  /** True when a remote search leg failed; results shown may be local-list only. */
+  degraded?: boolean;
 }
 
 export interface HeatmapCell {
@@ -118,7 +152,7 @@ export interface HeatmapResponse {
   period: 'intraday' | '5d' | '1m';
   cells: HeatmapCell[];
   /** Present when the pool could only be partly filled. */
-  coverage: { requested: number; withData: number; note: string };
+  coverage: { requested: number; withData: number; note: string; noteZh: string };
   generatedAt: number;
 }
 
@@ -126,6 +160,8 @@ export interface MoversResponse {
   gainers: QuoteSnapshot[];
   losers: QuoteSnapshot[];
   mostActive: QuoteSnapshot[];
+  /** Honest sample-size line (device audit 2026-12-22: an EU board of three priced names rendered three 'different' lists of the same three). */
+  coverage: { requested: number; withData: number; note: string; noteZh: string };
   generatedAt: number;
 }
 
@@ -267,7 +303,30 @@ export interface SseFrame {
     lastRefreshAt: number | null;
     lastErrorAt: number | null;
     lastError: string | null;
+    /**
+     * Provider health as of this frame. A first paint answers from cache and
+     * refreshes in the background, so the health in that response is whatever
+     * the process knew before it started; the frame carries what it knows now.
+     */
+    sources?: SourceHealth[];
   };
+}
+
+/**
+ * How many providers have answered at least once. A provider that has never
+ * answered is not responding, whatever its enabled flag says.
+ */
+export function respondingSources(sources: SourceHealth[] | null | undefined): number {
+  return (sources ?? []).filter((s) => typeof s.lastSuccessAt === 'number' && s.lastSuccessAt > 0).length;
+}
+
+/**
+ * Of the sources that have answered, how many can answer right now: one that
+ * has succeeded before and sits in the vendor's cooldown is being refused at
+ * this moment, and a page must not promise a background refresh that fails.
+ */
+export function refreshingSources(sources: SourceHealth[] | null | undefined): number {
+  return (sources ?? []).filter((s) => typeof s.lastSuccessAt === 'number' && s.lastSuccessAt > 0 && !(typeof s.cooldownMs === 'number' && s.cooldownMs > 0)).length;
 }
 
 export type { BarInterval,BarRange,Instrument,InstrumentMetadata,MarketCode,MarketStatus,NewsItem,QuoteSnapshot as Q,Quote };

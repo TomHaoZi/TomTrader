@@ -32,11 +32,19 @@ export default defineConfig({
     launchOptions: { args: ['--no-proxy-server'] },
   },
   projects: [
-    { name: 'desktop', testIgnore: /mobile\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+    { name: 'desktop', testIgnore: /(mobile|tablet|populated)\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     {
       name: 'mobile',
-      testMatch: /mobile\.spec\.ts/,
+      testMatch: /(mobile|populated|missing-quote|long-text|mixed-state|data-gaps|motion-latency)\.spec\.ts/,
       use: { ...devices['Pixel 5'], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, channel: 'chrome' },
+    },
+    {
+      // The tablet the reader actually uses: a coarse pointer on a large
+      // screen, in both orientations. It is neither the desktop nor the phone
+      // layout, so it gets its own pass.
+      name: 'tablet',
+      testMatch: /(tablet|tablet-portrait|populated|missing-quote|long-text|mixed-state|data-gaps|motion-latency)\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true, channel: 'chrome' },
     },
   ],
   webServer: {

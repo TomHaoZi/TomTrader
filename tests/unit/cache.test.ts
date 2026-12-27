@@ -168,6 +168,23 @@ describe('sqlite snapshot layer', () => {
     expect(restoreBars('x', '1Y', '1d')).toBeNull();
   });
 
+  it('discards pre-versioning bar rows instead of replaying them (vc19→vc20 upgrade, 2026-12-22)', () => {
+    // vc19 persisted the bare Bars JSON. After the upgrade those rows still
+    // carried `iv=5m` labels and frozen 15:30 stub rows, and the closed-market
+    // TTL kept serving them — the normalisation gate must drop them outright.
+    const legacy: Bars = {
+      instrumentId: 'legacy', range: '1D', interval: '5m', adjusted: false, adjustment: 'raw',
+      bars: [1, 2].map((n) => ({ time: n, open: n, high: n, low: n, close: n, volume: null })),
+      meta: { currency: 'USD', exchangeTimezone: 'UTC', lastBarAt: 2, receivedAt: Date.now(), tier: 'unverified', provider: 'yahoo' },
+    };
+    getDb()
+      .prepare('INSERT INTO bars_cache (instrument_id, range, interval, payload, last_bar_at, received_at, provider) VALUES (?,?,?,?,?,?,?)')
+      .run('legacy', '1D', '5m', JSON.stringify(legacy), 2, Date.now(), 'yahoo');
+    expect(restoreBars('legacy', '1D', '5m')).toBeNull();
+    const left = getDb().prepare('SELECT COUNT(*) n FROM bars_cache WHERE instrument_id = ?').get('legacy') as { n: number };
+    expect(left.n).toBe(0); // the poisoned row is erased, so the next read refetches
+  });
+
   it('prunes snapshots past their retention window', () => {
     getDb()
       .prepare('INSERT INTO quote_cache (instrument_id, payload, exchange_ts, received_at, provider) VALUES (?,?,?,?,?)')

@@ -182,3 +182,15 @@ export function assertInstrumentId(id: string): boolean {
 export function makeInstrumentId(assetType: AssetType, market: MarketCode, symbol: string): string {
   return `${assetType}:${market}:${symbol}`;
 }
+
+/**
+ * HKEX dual-counter programme: 80000-89999 (displayed 8xxxx, suffixed -R /
+ * -WR) is the RMB counter of an existing HKD stock — priced, settled and
+ * market-capped in CNY, while 00001-09999 stays HKD. The tablet caught
+ * equity:HK:83690 (Meituan-WR) quoting 58.95 under an HKD label: a silent
+ * ~15% error in every portfolio/FX conversion built on it (device audit,
+ * 2026-12-22).
+ */
+export function hkCounterCurrency(displaySymbol: string): 'CNY' | 'HKD' {
+  return /^8\d{4}$/.test(displaySymbol) ? 'CNY' : 'HKD';
+}

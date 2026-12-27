@@ -216,8 +216,13 @@ describe('user data endpoints', () => {
     expect(g.instrumentIds[0]).toBe(reordered[0]);
 
     await post('/api/watchlist', { op: 'pin', groupId, instrumentId: reordered[0] });
+    await post('/api/watchlist', { op: 'pin', groupId, instrumentId: reordered[1] });
     after = await get('/api/watchlist');
-    expect(after.body.groups.find((x: any) => x.id === groupId).pinned).toContain(reordered[0]);
+    // Pinning prepends, so the newest pin is first; a reader can turn that around.
+    expect(after.body.groups.find((x: any) => x.id === groupId).pinned).toEqual([reordered[1], reordered[0]]);
+    await post('/api/watchlist', { op: 'reorderPinned', groupId, ids: [reordered[0], reordered[1]] });
+    after = await get('/api/watchlist');
+    expect(after.body.groups.find((x: any) => x.id === groupId).pinned).toEqual([reordered[0], reordered[1]]);
 
     await post('/api/watchlist', { op: 'remove', groupId, instrumentId: 'equity:US:MSFT' });
     after = await get('/api/watchlist');
@@ -402,5 +407,23 @@ describe('portfolio integrity regressions', () => {
     const { listHoldings } = await import('@/server/userdata');
     expect(listHoldings().find((h) => h.id === created.body.id)).toEqual(created.body);
     expect((await post('/api/portfolio', { op: 'update', id: 'missing', quantity: 1 })).status).toBe(404);
+  });
+});
+
+describe('provider backoff reset', () => {
+  it('refuses unknown ops and unconfigured sources, and clears a configured one', async () => {
+    expect((await post('/api/status', { op: 'wipe', provider: 'demo' })).status).toBe(400);
+    expect((await post('/api/status', { op: 'retry', provider: 'nope' })).status).toBe(400);
+    // This suite runs in demo mode: only the demo feed can be retried. A
+    // keyless public adapter or a missing API key answers with a sentence,
+    // so a stale UI cannot loop a retry that has nothing to reopen.
+    const finnhub = await post('/api/status', { op: 'retry', provider: 'finnhub' });
+    expect(finnhub.status).toBe(400);
+    expect(String(finnhub.body.error)).toMatch(/not-configured/);
+    expect((await post('/api/status', { op: 'retry', provider: 'eastmoney' })).status).toBe(400);
+    const good = await post('/api/status', { op: 'retry', provider: 'demo' });
+    expect(good.status).toBe(200);
+    expect(good.body).toMatchObject({ ok: true, provider: 'demo' });
+    expect(typeof good.body.gates).toBe('number');
   });
 });

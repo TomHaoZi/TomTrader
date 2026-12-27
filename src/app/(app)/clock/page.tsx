@@ -24,8 +24,17 @@ export default function ClockPage() {
   useInterest(ALL_INDEX_IDS);
 
   useEffect(() => {
-    const id = setInterval(() => setClock(Date.now()), 10_000);
-    return () => clearInterval(id);
+    const tick = () => {
+      // A backgrounded tablet does not need a re-render every ten seconds, and
+      // a tablet that wakes up must not show the time it went to sleep at.
+      if (!document.hidden) setClock(Date.now());
+    };
+    const id = setInterval(tick, 10_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, []);
 
   const rows = useMemo(() => buildClock(clock, CLOCK_EXCHANGES), [clock]);

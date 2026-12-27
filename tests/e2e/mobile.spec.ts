@@ -31,6 +31,29 @@ test.describe('phone', () => {
     expect(box && box.width > 250).toBeTruthy();
     const chart = await page.locator('.chart-host').boundingBox();
     expect(chart && chart.width >= 320).toBeTruthy();
+    // There is no hover on a phone, so the legend must not ask for one.
+    await expect(page.getByText('tap for a bar')).toBeVisible();
+  });
+
+  test('heatmap: a large tile opens on one tap, a small tile on the second', async ({ page }) => {
+    await page.goto('/heatmap');
+    await expect(page.locator('[data-heatmap-tile]').first()).toBeVisible({ timeout: 90_000 });
+    const large = page.locator('[data-heatmap-tile][data-tile-size="large"]').first();
+    const small = page.locator('[data-heatmap-tile][data-tile-size="small"]').first();
+    await expect(large).toBeVisible();
+    await expect(small).toBeVisible();
+    // A tile big enough to hit on purpose opens at once.
+    await large.tap();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // A small tile would open on a tap that was meant for scrolling, and there
+    // is no hover to read the numbers first, so its first tap only shows detail.
+    await small.tap();
+    await expect(small).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await small.tap();
+    await expect(page.getByRole('dialog')).toBeVisible();
   });
 
   test('every other page fits the viewport', async ({ page }) => {
@@ -47,5 +70,13 @@ test.describe('phone', () => {
     await page.getByRole('radio', { name: /Red up/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-price-convention', 'cn');
     await page.getByRole('radio', { name: /Green up/ }).click();
+  });
+
+  test('trade: the wallets table scrolls inside its card instead of pushing the page', async ({ page }) => {
+    await page.goto('/trade');
+    const wallets = page.getByTestId('paper-wallets');
+    await expect(wallets).toBeVisible({ timeout: 30_000 });
+    expect(await wallets.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto');
+    expect(await overflowOf(page)).toBeLessThanOrEqual(1);
   });
 });

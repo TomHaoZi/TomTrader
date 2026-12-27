@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
 
 type Body = {
   op?: string;
+  requestId?: string;
+  resetAt?: number | null;
   instrumentId?: string;
   side?: string;
   type?: string;
@@ -44,6 +46,8 @@ export async function POST(req: NextRequest) {
       if (body.limitPrice !== undefined && body.limitPrice !== null && typeof body.limitPrice !== 'number') return fail('limitPrice must be a number', 400);
       return guarded(async () => {
         const result = await placePaperOrder({
+          requestId: body.requestId,
+          resetAt: body.resetAt,
           instrumentId: body.instrumentId!,
           side: body.side as 'buy' | 'sell',
           type: body.type as 'market' | 'limit',

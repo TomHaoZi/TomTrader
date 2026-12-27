@@ -89,6 +89,7 @@ test('failed holding deletion preserves the row and explains the failure', async
       await route.fulfill({ status: 500, json: { error: 'Injected delete failure; holding preserved' } });
     });
     await row.getByRole('button', { name: 'Remove holding', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove holding', exact: true }).click();
     await expect(page.locator('main [role="alert"]')).toContainText('Injected delete failure');
     await expect(row).toBeVisible();
     const exported = await (await request.post('/api/portfolio', { data: { op: 'export' } })).json();

@@ -1,7 +1,7 @@
 import { EXCHANGES } from '@/server/exchanges';
 import { offsetMinutesAt } from '@/server/marketstatus';
 import { RANGE_PLAN } from '@/server/providers/provider';
-import { getBars,marketStatusFor,resolveInstrument } from '@/server/service';
+import { barsFallbackRange,getBars,marketStatusFor,resolveInstrument } from '@/server/service';
 import type { BarInterval,BarRange } from '@/server/types';
 import type { NextRequest } from 'next/server';
 import { fail,guarded } from '../_lib';
@@ -38,6 +38,8 @@ export async function GET(req: NextRequest) {
       // server-side function's name. Mixing them up silently empties the chart.
       series: bars,
       issue,
+      // An empty canvas is a dead end; a range that has data is a way out.
+      availableRange: bars ? null : barsFallbackRange(instrument, range),
       axisTimezone: tz,
       axisOffsetMinutes: offsetMinutesAt(Date.now(), tz),
     };

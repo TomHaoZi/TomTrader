@@ -11,14 +11,14 @@ vi.mock('@/stores/live', () => ({ useLive: { getState: () => ({ primeSnapshots: 
 
 const group: WatchlistGroup = { id: 'g1', name: 'Saved list', instrumentIds: ['equity:US:AAPL'], pinned: [], builtin: false, createdAt: 0 };
 const alert = { id: 'a1', instrumentId: 'equity:US:AAPL', enabled: true } as PriceAlert;
-const denied = { data: null, error: 'Injected local write failure', degraded: false };
-const ok = { data: { ok: true }, error: null, degraded: false };
+const denied = { data: null, error: 'Injected local write failure', degraded: false, status: 500 };
+const ok = { data: { ok: true }, error: null, degraded: false, status: 200 };
 
 beforeEach(() => {
   vi.resetAllMocks();
   useUserData.setState({ groups: [group], activeGroupId: group.id, snapshots: {}, alerts: [alert], alertEvents: [], error: null, loading: false });
-  vi.mocked(api.watchlist.get).mockResolvedValue({ data: { groups: [group], snapshots: [] }, error: null, degraded: false });
-  vi.mocked(api.alerts.get).mockResolvedValue({ data: { alerts: [alert], events: [] }, error: null, degraded: false });
+  vi.mocked(api.watchlist.get).mockResolvedValue({ data: { groups: [group], snapshots: [] }, error: null, degraded: false, status: 200 });
+  vi.mocked(api.alerts.get).mockResolvedValue({ data: { alerts: [alert], events: [] }, error: null, degraded: false, status: 200 });
   vi.mocked(api.watchlist.post).mockResolvedValue(denied);
   vi.mocked(api.alerts.post).mockResolvedValue(denied);
 });

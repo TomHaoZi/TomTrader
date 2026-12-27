@@ -26,6 +26,7 @@ interface UserDataState {
   addSymbol: (groupId: string, instrumentId: string) => Promise<boolean>;
   removeSymbol: (groupId: string, instrumentId: string) => Promise<void>;
   reorder: (groupId: string, ids: string[]) => Promise<void>;
+  reorderPinned: (groupId: string, ids: string[]) => Promise<void>;
   togglePin: (groupId: string, instrumentId: string) => Promise<void>;
   createGroup: (name: string) => Promise<boolean>;
   renameGroup: (id: string, name: string) => Promise<boolean>;
@@ -101,6 +102,13 @@ export const useUserData = create<UserDataState>((set, get) => ({
     const before = get().groups;
     set({ groups: before.map((g) => (g.id === groupId ? { ...g, instrumentIds: ids } : g)), error: null });
     const res = await api.watchlist.post({ op: 'reorder', groupId, ids });
+    if (res.error) set({ groups: before, error: res.error });
+  },
+
+  reorderPinned: async (groupId, ids) => {
+    const before = get().groups;
+    set({ groups: before.map((g) => (g.id === groupId ? { ...g, pinned: ids } : g)), error: null });
+    const res = await api.watchlist.post({ op: 'reorderPinned', groupId, ids });
     if (res.error) set({ groups: before, error: res.error });
   },
 

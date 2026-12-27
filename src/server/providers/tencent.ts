@@ -70,13 +70,23 @@ export class TencentProvider implements MarketDataProvider {
       const chunk = wanted.slice(start, start + 50);
       const res = await raw(`${BASE}${chunk.map((c) => c.code).join(',')}`, { retries: 2, timeoutMs: 9_000, priority: true, responseEncoding: 'gb18030' });
       if (!res.ok) {
-        return out.length ? ok(out) : err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+        return out.length ? ok(out) : err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
       }
       if (res.res.status !== 200) return out.length ? ok(out) : err('network', `Tencent returned HTTP ${res.res.status}`);
       for (const line of parseFeed(res.res.body)) {
         const hit = chunk.find((c) => c.code === line.key);
         if (!hit) continue;
-        const quote = parseRow(hit.i, line);
+        // Family dispatch. The `uk` pence scaling applies ONLY to securities
+        // that trade in GBX (stocks/ETFs); indices — ukUKX included — print
+        // POINTS, and dividing them produced the device's `^FTSE last=107.53`
+        // regression (vc24, 2026-12-22): FTSE 100 is ~10,753 points.
+        const quote = hit.code.startsWith('hf_')
+          ? parseHfQuote(hit.i, line)
+          : hit.code.startsWith('wh')
+            ? parseWhQuote(hit.i, line)
+            : hit.code.startsWith('uk') && (hit.i.assetType === 'equity' || hit.i.assetType === 'etf')
+              ? parseGbQuote(hit.i, line)
+              : parseRow(hit.i, line);
         if (quote) {
           out.push(quote);
           const canonical = line.fields[2];
@@ -89,24 +99,49 @@ export class TencentProvider implements MarketDataProvider {
 
   async getHistoricalBars(instrument: Instrument, range: BarRange, interval: BarInterval): Promise<CapabilityResult<Bars>> {
     if (!publicFeedsEnabled()) return err('unsupported', 'Public adapter disabled; confirm data rights before enabling TOMTRADER_PUBLIC_FEEDS.');
+    // Intraday, verified live 2026-12-22: `usMinute/query` answers US stocks and
+    // the indices this app maps (`us.INX`, `us.IXIC`) with New York-stamped
+    // minutes, and `minute/query` does the same in Beijing time for A-shares
+    // and HK. Eastmoney is not a second dependency any more: with its feed
+    // refusing, a US 1D chart still comes from here.
+    const intraday = interval === '1m' || interval === '5m' || interval === '15m';
+    if (intraday && range === '1D' && (instrument.market === 'US' || instrument.market === 'CN' || instrument.market === 'HK')) {
+      return this.getIntradayBars(instrument, range, interval, 1);
+    }
+    // Five-day trends groups the same minute rows per date (`day/query`);
+    // verified for sh000001 and hk00700. The US five-day shape was not
+    // observed, so US 5D keeps the older paths instead of an unverified URL.
+    if (intraday && range === '5D' && (instrument.market === 'CN' || instrument.market === 'HK')) {
+      return this.getIntradayBars(instrument, range, interval, 5);
+    }
     if (!['1d', '1wk', '1mo'].includes(interval)) return err('unsupported', 'Tencent fallback supplies daily, weekly and monthly bars only; no verified intraday OHLC endpoint.');
     let code = tencentCode(instrument);
+    if (code?.startsWith('wh') && interval !== '1d') return err('unsupported', 'Tencent FX history is verified on `day` rows only (fqkline whEURUSD probed 2026-12-22); weekly/monthly shapes were not observed.');
     if (!code || !['CN', 'HK', 'US'].includes(instrument.market)) return err('unsupported', `No Tencent history mapping for ${instrument.id}`);
     if (instrument.market === 'US') {
-      if (!historyCodes.has(instrument.id)) {
+      // The canonical rewrite fixes table symbols whose exchange suffix the
+      // mapping lacks (`AAPL` → `AAPL.OQ`, verified live). But its regex has no
+      // vocabulary for dot-leading index names — `.DJI`, `.INX`, `.IXIC` — so
+      // it never records them, and demanding it anyway dropped every Tencent US
+      // index from daily history on the device (2026-12-22): ^DJI/^GSPC 1M went
+      // `unavailable`, 3M served stale with `refresh-failed`, even though
+      // `usfqkline` answers all three codes here with rows through 2026-12-21.
+      // An explicit `tc:` entry is live-verified when it is added, so it is a
+      // legitimate fallback — and a refused quote round must not block it.
+      if (!historyCodes.has(instrument.id) && !instrument.providerSymbols?.tencent) {
         const quote = await this.getQuotes([instrument]);
         if (!quote.ok) return quote;
       }
-      code = historyCodes.get(instrument.id) ?? null;
+      code = historyCodes.get(instrument.id) ?? (instrument.providerSymbols?.tencent ? code : null);
       if (!code) return err('unsupported', `Tencent did not supply a canonical US listing code for ${instrument.id}`);
     }
     const period = { '1d': 'day', '1wk': 'week', '1mo': 'month' }[interval as '1d'|'1wk'|'1mo'];
     const count = { '1D': 5, '5D': 10, '1M': 40, '3M': 80, '6M': 150, YTD: 320, '1Y': 320, '5Y': 320, MAX: 640 }[range];
-    const endpoint = instrument.market === 'US' ? 'usfqkline/get' : instrument.market === 'HK' ? 'hkfqkline/get' : 'fqkline/get';
+    const endpoint = code.startsWith('wh') ? 'fqkline/get' : instrument.market === 'US' ? 'usfqkline/get' : instrument.market === 'HK' ? 'hkfqkline/get' : 'fqkline/get';
     const response = await fetchJson<{ code?: number; msg?: string; data?: Record<string, Record<string, unknown>> }>(HISTORY_BASE + endpoint, {
       query: { param: `${code},${period},,,${count},qfq` }, retries: 2, timeoutMs: 12_000,
     });
-    if (!response.ok) return err(response.error.kind === 'rate-limit' ? 'rate-limited' : 'network', response.error.message, response.error.retryAfterMs);
+    if (!response.ok) return err(response.error.local ? 'backpressure' : response.error.kind === 'rate-limit' ? 'rate-limited' : 'network', response.error.message, response.error.retryAfterMs);
     if (response.data.code !== 0) return err('not-found', response.data.msg ?? 'Tencent returned no history');
     const payload = response.data.data?.[code];
     const adjustedRows = payload?.[`qfq${period}`];
@@ -120,6 +155,57 @@ export class TencentProvider implements MarketDataProvider {
     if (bars.length < 2) return err('not-found', `${instrument.id}: insufficient valid Tencent ${range} bars`);
     return ok({ instrumentId: instrument.id, range, interval, adjusted, adjustment: adjusted ? 'dividend-adjusted' : 'raw', bars,
       meta: { provider: 'tencent', tier: 'unverified', currency: instrument.currency, exchangeTimezone: timezone, receivedAt: Date.now(), lastBarAt: bars.at(-1)!.time } });
+  }
+
+  /**
+   * One or five days of minute rows. The feed answers with a single day's
+   * `HHMM price cumulativeVolume [amount]` strings (`minute`/`usMinute`) or
+   * groups of `{date, data}` per day (`day`). Minutes carry a price, not an
+   * OHLC tuple, so a bar's open/high/low/close are that price — a line chart,
+   * never a manufactured candle. Volume is the intra-day running total: the
+   * difference between rows is the minute's trade volume, and a negative
+   * difference (a new segment or a corrected feed) stays null.
+   */
+  private async getIntradayBars(instrument: Instrument, range: BarRange, interval: BarInterval, days: 1 | 5): Promise<CapabilityResult<Bars>> {
+    const code = tencentCode(instrument);
+    if (!code) return err('unsupported', `No Tencent history mapping for ${instrument.id}`);
+    const endpoint = days === 5 ? 'day/query' : instrument.market === 'US' ? 'usMinute/query' : 'minute/query';
+    const res = await fetchJson<{ code?: number; msg?: string; data?: Record<string, { data?: unknown }> }>(HISTORY_BASE + endpoint, {
+      query: { code },
+      retries: 2,
+      timeoutMs: 12_000,
+    });
+    if (!res.ok) return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+    if (res.data.code !== 0) return err('not-found', res.data.msg ?? 'Tencent returned no intraday data');
+    const node = res.data.data?.[code]?.data;
+    // `day/query` groups by date; the minute feeds answer one group with the
+    // date at its side.
+    const groups: { date?: string; data?: string[] }[] = Array.isArray(node)
+      ? (node as { date?: string; data?: string[] }[])
+      : node && typeof node === 'object' && Array.isArray((node as { data?: string[] }).data)
+        ? [{ date: (node as { date?: string }).date, data: (node as { data?: string[] }).data }]
+        : [];
+    const timezone = EXCHANGES[instrument.exchange].timezone;
+    // Units follow the daily convention: China quotes lots (×100) except the
+    // 688/689 STAR boards; HK and US minute-volume units are not documented,
+    // so they stay null rather than being guessed.
+    const volumeMultiplier = instrument.market === 'CN' ? (/^sh68[89]/.test(code) ? 1 : 100) : null;
+    // The venue's own last close, auction window included: HK's 16:10 ends up
+    // in `afterCloseMin`, Shanghai's cash session simply stops at 15:00.
+    const sessions = EXCHANGES[instrument.exchange]?.sessions;
+    const lastSession = sessions?.[sessions.length - 1];
+    const sessionEndMin = lastSession ? (lastSession.afterCloseMin ?? lastSession.closeMin) : undefined;
+    const parsed = selectHistoryWindow(parseTencentMinuteGroups(groups, timezone, volumeMultiplier, sessionEndMin), range, interval, Date.now(), timezone);
+    if (parsed.length < 2) return err('not-found', `${instrument.id}: Tencent returned no usable intraday rows`);
+    return ok({
+      instrumentId: instrument.id,
+      range,
+      interval,
+      adjusted: false,
+      adjustment: 'raw',
+      bars: parsed,
+      meta: { provider: 'tencent', tier: 'unverified', currency: instrument.currency, exchangeTimezone: timezone, receivedAt: Date.now(), lastBarAt: parsed.at(-1)!.time },
+    });
   }
 }
 
@@ -178,11 +264,117 @@ function parseRow(instrument: Instrument, line: FeedLine): Quote | null {
     provider: 'tencent',
     session: stamp ? 'regular' : null,
     currency: instrument.currency,
-    marketCap: null,
+    // Field 45 is total market value in 亿 of the listing currency, verified
+    // across markets on 2026-12-22: AAPL 49544.57×1e8 ≈ price × the feed's own
+    // total-share field, sh600519 18762.85 and hk00700 31762.41 each match.
+    // Indices print a constituent aggregate (or blank) there, so they are
+    // excluded by asset type rather than by value.
+    marketCap:
+      ['US', 'CN', 'HK'].includes(instrument.market) && (instrument.assetType === 'equity' || instrument.assetType === 'etf')
+        ? (() => {
+            const yi = num(45);
+            return yi !== null && yi > 0 ? yi * 1e8 : null;
+          })()
+        : null,
     // Field 46 is an English display name on most listings, but not all: on
     // some index rows it holds a number. Only accept something name-shaped,
     // because this value is used to relabel the instrument in the UI.
     vendorName: pickName([f[46], f[1]]),
+  };
+}
+
+/**
+ * London listings quote in PENCE on this host — verified triangulation
+ * 2026-12-22: ukHSBA 1196.4 GBp ÷ 100 × GBP/HKD (whGBPUSD 1.2777 ×
+ * whUSDHKD 7.8297 ≈ 10.00) ≈ 119.7 HKD against hk00005's live 119.600 HKD.
+ * Everything money-shaped divides by 100; the percent field is already
+ * percent; history/units beyond quotes stay unmapped for GB.
+ */
+function parseGbQuote(instrument: Instrument, line: FeedLine): Quote | null {
+  const quote = parseRow(instrument, line);
+  if (!quote) return null;
+  const per = (v: number | null) => (v === null ? null : v / 100);
+  return { ...quote, last: per(quote.last) ?? 0, previousClose: per(quote.previousClose), change: per(quote.change), dayHigh: per(quote.dayHigh), dayLow: per(quote.dayLow), open: per(quote.open), marketCap: null };
+}
+
+/**
+ * Two overseas families ride the same quote host in their own shapes, both
+ * verified from this machine 2026-12-22 with arithmetic self-checks (price
+ * minus prevClose equals the row's own change field on every sample):
+ * `hf_*` world futures are COMMA-separated — price [0], change % [1],
+ * high [4], low [5], Beijing HH:MM:SS [6], prevClose [7], Beijing date [12] —
+ * and `wh*` FX keeps the tilde shape with price [3], compact Beijing stamp
+ * [5], prevClose [6], open [7], high [8], low [9], change [12], pct [13].
+ * The Beijing clock tracked live probes to the second (04:00:45 / 04:01:13
+ * against UTC 20:01). Neither family documents its volume units, so volume
+ * stays null, and neither prints a market cap or a trustworthy English name.
+ */
+function beijingStampToEpochSeconds(dateText: string, timeText: string): number | null {
+  const day = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(dateText.trim());
+  const clock = /^(\d{2})(\d{2})(\d{2})?$/.exec(timeText.trim());
+  if (!day || !clock) return null;
+  const minutes = Number(clock[1]) * 60 + Number(clock[2]);
+  return Math.round((utcFromLocalDate('Asia/Shanghai', `${day[1]}-${day[2]}-${day[3]}`, minutes) + Number(clock[3] ?? 0) * 1000) / 1000);
+}
+
+function parseHfQuote(instrument: Instrument, line: FeedLine): Quote | null {
+  const f = (line.fields[0] ?? '').split(',');
+  const num = (i: number): number | null => {
+    const v = f[i];
+    if (v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const last = num(0);
+  const previousClose = num(7);
+  if (last === null || last <= 0 || previousClose === null || previousClose <= 0) return null;
+  const exchangeTimestamp = beijingStampToEpochSeconds(f[12] ?? '', (f[6] ?? '').replace(/:/g, ''));
+  // COMEX copper prints in US CENTS per pound on both Chinese feeds (549.45
+  // here, 548.55 on Sina's daily close — matching to the tick), while the
+  // contract — and every other `hf_` row — is dollars (GC 3633/oz, CL 81/bbl,
+  // NG 2.29/mmbtu, SI 42/oz). Scale only HG into the instrument's declared
+  // USD so the detail page's currency label stays true; the sina history rows
+  // for HG scale with the same rule.
+  const cents = instrument.displaySymbol === 'HG=F';
+  const money = (v: number | null) => (v === null ? null : cents ? v / 100 : v);
+  if (cents) {
+    return buildHfQuote(instrument, money(last), money(previousClose), num(1), money(num(4)), money(num(5)), exchangeTimestamp);
+  }
+  return buildHfQuote(instrument, last, previousClose, num(1), num(4), num(5), exchangeTimestamp);
+}
+
+function buildHfQuote(instrument: Instrument, last: number | null, previousClose: number | null, changePercent: number | null, dayHigh: number | null, dayLow: number | null, exchangeTimestamp: number | null): Quote | null {
+  if (last === null || previousClose === null) return null;
+  const change = last - previousClose;
+  return {
+    instrumentId: instrument.id, last, previousClose, change,
+    changePercent: changePercent ?? (change / previousClose) * 100,
+    dayHigh, dayLow, open: null, volume: null,
+    exchangeTimestamp, receivedAt: Date.now(), tier: 'unverified', quality: 'cached', provider: 'tencent',
+    session: exchangeTimestamp !== null ? 'regular' : null, currency: instrument.currency, marketCap: null, vendorName: null,
+  };
+}
+
+function parseWhQuote(instrument: Instrument, line: FeedLine): Quote | null {
+  const f = line.fields;
+  const num = (i: number): number | null => {
+    const v = f[i];
+    if (v === undefined || v === '' || v === '-') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const last = num(3);
+  const previousClose = num(6);
+  if (last === null || last <= 0 || previousClose === null || previousClose <= 0) return null;
+  const stamp = f[5] ?? '';
+  const exchangeTimestamp = beijingStampToEpochSeconds(stamp.slice(0, 8), stamp.slice(8));
+  const change = num(12) ?? last - previousClose;
+  return {
+    instrumentId: instrument.id, last, previousClose, change,
+    changePercent: num(13) ?? (change / previousClose) * 100,
+    dayHigh: num(8), dayLow: num(9), open: num(7), volume: null,
+    exchangeTimestamp, receivedAt: Date.now(), tier: 'unverified', quality: 'cached', provider: 'tencent',
+    session: exchangeTimestamp !== null ? 'regular' : null, currency: instrument.currency, marketCap: null, vendorName: null,
   };
 }
 
@@ -250,8 +442,51 @@ export function tencentCode(instrument: Instrument): string | null {
 export const tencent = new TencentProvider();
 
 
-/** Tencent daily+ rows are [date, open, close, high, low, volume, ...]. */
-export function parseTencentHistory(rows: unknown[], timezone: string, volumeMultiplier: 1 | 100 | null): Bar[] {
+/**
+ * Minute rows from `minute/query`, `usMinute/query` and `day/query`:
+ * `"HHMM price cumulativeVolume [amount]"`, stamped in the venue's own wall
+ * clock (New York for US listings — verified live, sessions 0930→1300 while
+ * Beijing read 2230→0000; Beijing for A-shares; local for HK including its
+ * closing-auction tail). One bar per row at the row price; volume is the
+ * per-row difference of the running total.
+ */
+export function parseTencentMinuteGroups(groups: { date?: string; data?: string[] }[], timezone: string, volumeMultiplier: 1 | 100 | null, sessionEndMin?: number): Bar[] {
+  const out: Bar[] = [];
+  for (const group of groups) {
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(String(group.date ?? ''));
+    if (!day) continue;
+    const iso = `${day[1]}-${day[2]}-${day[3]}`;
+    let previousCumulative: number | null = null;
+    for (const row of group.data ?? []) {
+      const cells = String(row).trim().split(/\s+/);
+      const hm = /^(\d{2})(\d{2})$/.exec(cells[0] ?? '');
+      const price = parseEastmoneyNumber(cells[1]);
+      const cumulative = parseEastmoneyNumber(cells[2]);
+      if (!hm || price === null || price <= 0) continue;
+      const minuteOfDay = Number(hm[1]) * 60 + Number(hm[2]);
+      const prev = previousCumulative;
+      const delta = cumulative === null || cumulative < 0 ? null : prev === null ? cumulative : cumulative - prev;
+      previousCumulative = cumulative;
+      // Rows stamped past the venue's close (auction window included) split
+      // into two kinds, both seen live on the device's feed 2026-12-22:
+      // a stamp like `1831` carrying the day's real closing-auction volume
+      // (keep the value, clamp the stamp to the auction close so the axis
+      // does not stretch two hours past 16:10), and flat stub rows whose
+      // running total has stopped moving (drop them: no trades, junk time).
+      if (sessionEndMin !== undefined && minuteOfDay > sessionEndMin) {
+        const realActivity = cumulative !== null && (prev === null || cumulative > prev);
+        if (!realActivity) continue;
+      }
+      const stamped = sessionEndMin !== undefined && minuteOfDay > sessionEndMin ? sessionEndMin : minuteOfDay;
+      const time = Math.round(utcFromLocalDate(timezone, iso, stamped) / 1000);
+      const volume = delta === null || delta < 0 || volumeMultiplier === null ? null : delta * volumeMultiplier;
+      out.push({ time, open: price, high: price, low: price, close: price, volume });
+    }
+  }
+  return [...new Map(out.map((bar) => [bar.time, bar])).values()].sort((a, b) => a.time - b.time);
+}
+
+/** Tencent daily+ rows are [date, open, close, high, low, volume, ...]. */export function parseTencentHistory(rows: unknown[], timezone: string, volumeMultiplier: 1 | 100 | null): Bar[] {
   const unique = new Map<number, Bar>();
   for (const row of rows) {
     if (!Array.isArray(row) || row.length < 5 || typeof row[0] !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row[0])) continue;

@@ -3,7 +3,7 @@ import { ChangeText,PriceText,QualityBadge,Sparkline,StampLine,StateBadge,displa
 import { Button,Segmented } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { directionOf } from '@/lib/format';
-import { useNow } from '@/lib/hooks';
+import { useNow,useShortcutHint } from '@/lib/hooks';
 import type { StringKey } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
 import { useInterest } from '@/lib/useInterest';
@@ -53,7 +53,7 @@ export function ContextPanel() {
       <div className="flex h-[38px] shrink-0 items-center gap-2 border-b border-line px-2">
         <Segmented
           size="sm"
-          ariaLabel={t('shell.showPanel')}
+          ariaLabel={t('shell.panelTabs')}
           value={effectiveTab}
           onChange={(v) => set('contextPanelTab', v)}
           options={[
@@ -99,11 +99,12 @@ function PanelWatchlist({
   activeGroupId: string | null;
 }) {
   const { t, locale } = useI18n();
+  const hint = useShortcutHint();
   const setActive = useUserData((s) => s.setActiveGroup);
   if (!groups.length) {
     return (
       <div className="p-4 text-[12px] text-ink-muted">
-        <p>{t('watchlist.empty')}</p>
+        <p>{hint ? t('watchlist.empty', { mod: hint }) : t('watchlist.emptyTouch')}</p>
         <Link href="/watchlist" className="mt-2 inline-block text-accent">
           {t('watchlist.emptyCta')}
         </Link>
@@ -119,7 +120,7 @@ function PanelWatchlist({
             type="button"
             onClick={() => setActive(g.id)}
             className={cn(
-              'rounded-full border px-2.5 py-[3px] text-[11px] font-medium',
+              'rounded-full border px-2.5 py-[3px] text-[11px] font-medium [@media(pointer:coarse)]:min-h-[30px] [@media(pointer:coarse)]:px-3',
               g.id === activeGroupId ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink',
             )}
           >
@@ -128,7 +129,7 @@ function PanelWatchlist({
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {ids.length === 0 ? <p className="p-4 text-[12px] text-ink-muted">{t('watchlist.empty')}</p> : null}
+        {ids.length === 0 ? <p className="p-4 text-[12px] text-ink-muted">{hint ? t('watchlist.empty', { mod: hint }) : t('watchlist.emptyTouch')}</p> : null}
         {ids.map((id) => {
           const snap = snapshots[id];
           if (!snap) return null;
@@ -142,7 +143,7 @@ function PanelWatchlist({
                 <span className="num min-w-0 truncate text-[10.5px] uppercase text-ink-faint">{snap.instrument.displaySymbol}</span>
                 <div className="flex items-center gap-2">
                   <Sparkline values={snap.sparkline ?? null} direction={directionOf(snap.quote)} width={44} height={15} />
-                  <span className="flex w-[64px] justify-end">
+                  <span className="flex min-w-[64px] shrink-0 justify-end">
                     {snap.quote ? <ChangeText snapshot={snap} variant="pill" size="xs" /> : <span className="text-[11px] text-ink-faint">—</span>}
                   </span>
                 </div>

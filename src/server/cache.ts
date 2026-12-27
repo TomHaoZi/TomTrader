@@ -13,7 +13,7 @@ import type { Bars,FxRate,InstrumentMetadata,NewsItem,Quote } from './types';
  *           background poller upgrades them as soon as the vendor answers.
  */
 
-export type CacheKind = 'quote' | 'bars' | 'meta' | 'search' | 'fx' | 'news';
+export type CacheKind = 'quote' | 'bars' | 'meta' | 'search' | 'fx' | 'news' | 'marketCap';
 
 interface Entry<T> {
   value: T;
@@ -207,13 +207,29 @@ export function persistAll(quotes: Quote[]): void {
   }
 }
 
+/**
+ * Bars persisted by an older normalisation are stale by construction: the
+ * v19→v20 device upgrade replayed `iv=5m` labels and frozen 15:30 stub rows
+ * straight out of SQLite for however long the closed-market TTL promised to
+ * wait (service.ts, 2026-12-22). Bump this number whenever the parsing or
+ * cleaning rules that produced the rows change, and every pre-bump row is
+ * discarded on read instead of served until its TTL happens to expire.
+ */
+const BARS_NORM_VERSION = 2;
+
 export function restoreBars(id: string, range: string, interval: string): Persisted<Bars> | null {
   const row = getDb()
     .prepare('SELECT payload, received_at, provider FROM bars_cache WHERE instrument_id = ? AND range = ? AND interval = ?')
     .get(id, range, interval) as { payload: string; received_at: number; provider: string } | undefined;
   if (!row || !matchingDataMode(row.provider)) return null;
   try {
-    return { value: JSON.parse(row.payload) as Bars, storedAt: row.received_at, provider: row.provider };
+    const parsed = JSON.parse(row.payload) as Bars & { norm?: number; bars?: Bars };
+    // Bare-payload rows predate versioning: never trustworthy.
+    if (parsed.norm !== BARS_NORM_VERSION || !parsed.bars) {
+      getDb().prepare('DELETE FROM bars_cache WHERE instrument_id = ? AND range = ? AND interval = ?').run(id, range, interval);
+      return null;
+    }
+    return { value: parsed.bars, storedAt: row.received_at, provider: row.provider };
   } catch {
     return null;
   }
@@ -228,7 +244,7 @@ export function persistBars(bars: Bars): void {
          payload = excluded.payload, last_bar_at = excluded.last_bar_at,
          received_at = excluded.received_at, provider = excluded.provider`,
     )
-    .run(bars.instrumentId, bars.range, bars.interval, JSON.stringify(bars), bars.meta.lastBarAt, bars.meta.receivedAt, bars.meta.provider);
+    .run(bars.instrumentId, bars.range, bars.interval, JSON.stringify({ norm: BARS_NORM_VERSION, bars }), bars.meta.lastBarAt, bars.meta.receivedAt, bars.meta.provider);
 }
 
 export function restoreMeta(id: string): Persisted<InstrumentMetadata> | null {
@@ -250,6 +266,40 @@ export function persistMeta(meta: InstrumentMetadata): void {
        ON CONFLICT(instrument_id) DO UPDATE SET payload = excluded.payload, received_at = excluded.received_at, provider = excluded.provider`,
     )
     .run(meta.instrumentId, JSON.stringify(meta), meta.receivedAt, meta.provider);
+}
+
+/** Market caps outlive sessions but not weeks: a listing's cap is rewritten at
+ *  most daily, and anything older than this is treated as missing again. */
+const MARKET_CAP_TTL_MS = 7 * 24 * 3_600_000;
+
+export interface StoredMarketCap {
+  instrumentId: string;
+  cap: number;
+  currency: string;
+  provider: string;
+  updatedAt: number;
+}
+
+/** The cap feed is independent of the quote feed: Eastmoney's single-symbol
+ *  endpoint answers when the batch one does not, and the cap must still be
+ *  usable when the quote itself came from Tencent. */
+export function persistMarketCap(row: StoredMarketCap): void {
+  getDb()
+    .prepare(
+      `INSERT INTO market_cap (instrument_id, cap, currency, provider, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(instrument_id) DO UPDATE SET cap = excluded.cap, currency = excluded.currency, provider = excluded.provider, updated_at = excluded.updated_at`,
+    )
+    .run(row.instrumentId, row.cap, row.currency, row.provider, row.updatedAt);
+}
+
+export function restoreMarketCap(id: string): StoredMarketCap | null {
+  const r = getDb()
+    .prepare('SELECT instrument_id, cap, currency, provider, updated_at FROM market_cap WHERE instrument_id = ?')
+    .get(id) as { instrument_id: string; cap: number; currency: string; provider: string; updated_at: number } | undefined;
+  if (!r || !matchingDataMode(r.provider)) return null;
+  if (!Number.isFinite(r.cap) || r.cap <= 0) return null;
+  if (Date.now() - r.updated_at > MARKET_CAP_TTL_MS) return null;
+  return { instrumentId: r.instrument_id, cap: r.cap, currency: r.currency, provider: r.provider, updatedAt: r.updated_at };
 }
 
 export function restoreFx(base: string): Persisted<FxRate> | null {

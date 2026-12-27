@@ -139,7 +139,7 @@ export const EXCHANGES: Record<ExchangeCode, ExchangeInfo> = {
     currency: 'TWD',
     days: [1, 2, 3, 4, 5],
     supportsExtendedHours: false,
-    sessions: [{ openMin: 9 * 60, closeMin: 13 * 60 + 30 }],
+    sessions: [{ openMin: 9 * 60 + 30, closeMin: 13 * 60 + 30 }],
   },
   NSE: {
     code: 'NSE',
@@ -165,7 +165,7 @@ export const EXCHANGES: Record<ExchangeCode, ExchangeInfo> = {
     currency: 'INR',
     days: [1, 2, 3, 4, 5],
     supportsExtendedHours: false,
-    sessions: [{ openMin: 9 * 60, closeMin: 15 * 30 }],
+    sessions: [{ openMin: 9 * 60 + 15, closeMin: 15 * 60 + 30 }],
   },
   ASX: {
     code: 'ASX',
@@ -242,8 +242,16 @@ export const EXCHANGES: Record<ExchangeCode, ExchangeInfo> = {
     city: 'São Paulo',
     currency: 'BRL',
     days: [1, 2, 3, 4, 5],
-    supportsExtendedHours: false,
-    sessions: [{ openMin: 10 * 60, closeMin: 17 * 60 }],
+    // The auction window is a pre-trade phase, not continuous dealing — the
+    // extended-hours path models exactly that (pre state, never a fake open).
+    supportsExtendedHours: true,
+    // B3's pre-opening auction (pré-abertura) runs 09:45–10:00 BRT per the
+    // exchange's October-2026 circular (verified 2026-12-22): matching starts
+    // 10:00, the Nov–Mar grid closes 17:55 with the call ending 18:00 — the
+    // model keeps the conservative 17:00 continuous close (the Mar–Nov grid
+    // closes an hour earlier with US daylight saving; no verified fixed
+    // minute, so no claim), and B3 has no after-hours session to model.
+    sessions: [{ openMin: 10 * 60, closeMin: 17 * 60, preOpenMin: 9 * 60 + 45 }],
   },
   OTC: {
     code: 'OTC',

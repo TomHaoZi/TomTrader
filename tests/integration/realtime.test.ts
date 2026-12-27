@@ -68,6 +68,32 @@ describe('stream hub', () => {
     await vi.waitFor(() => expect(second.some((frame) => frame.quotes?.some((s) => s.quote?.receivedAt === initial.quote!.receivedAt))).toBe(true));
   });
 
+  it('a state frame names the sources that have answered', async () => {
+    // The first paint is answered from cache, before any vendor has been
+    // asked, so the page's "sources responding" count starts at zero. What
+    // corrects it is this frame, carrying the real provider health.
+    const { stateFrame } = await import('@/server/realtime');
+    const { refreshQuotes } = await import('@/server/service');
+    await refreshQuotes(['equity:US:AAPL']);
+    const sources = stateFrame().state?.sources ?? [];
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.some((s) => s.lastSuccessAt !== null)).toBe(true);
+  });
+
+  it('tracks working limits off the ticket only while a client is visible', async () => {
+    const { placePaperOrder, cancelPaperOrder } = await import('@/server/paper');
+    const placed = await placePaperOrder({ instrumentId: 'equity:US:AAPL', type: 'limit', side: 'buy', quantity: 1, limitPrice: 0.01 }, { quote: null });
+    expect(placed.order?.status).toBe('open');
+    connect('other-page', () => undefined);
+    subscribe('other-page', ['equity:US:MSFT']);
+    expect(hubState().subscribed).toBe(2);
+    setPaused('other-page', true);
+    expect(hubState().subscribed).toBe(0);
+    setPaused('other-page', false);
+    expect(cancelPaperOrder(placed.order!.id).ok).toBe(true);
+    expect(hubState().subscribed).toBe(1);
+  });
+
   it('de-duplicates a subscription shared by two clients', () => {
     connect('c-a', () => undefined);
     connect('c-b', () => undefined);

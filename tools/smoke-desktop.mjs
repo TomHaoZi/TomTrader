@@ -91,6 +91,9 @@ try {
   await expect(page.getByTestId('watchlist-table')).toContainText('NVDA', { timeout: 15_000 });
   await page.screenshot({ path: path.join(reportDir, 'installed-watchlist.png') });
   await page.getByTestId('watchlist-table').locator('tbody tr').filter({ hasText: 'AAPL' }).getByRole('button', { name: /Remove from list/ }).click();
+  const removal = page.getByRole('dialog');
+  await expect(removal).toContainText('Remove AAPL from this list?');
+  await removal.getByRole('button', { name: 'Remove from list', exact: true }).click();
   await expect(page.getByTestId('watchlist-table')).not.toContainText('AAPL');
   await api(page, '/api/watchlist', 'POST', { op: 'add', groupId, instrumentId: 'equity:US:AAPL' });
   checks.push('watchlist create, add, reorder, remove through installed app');

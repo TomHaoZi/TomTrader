@@ -39,8 +39,8 @@ test.describe('Tom Account paper trading', () => {
     await expect(page.locator('[data-testid="paper-orders"]')).toContainText('AAPL');
 
     // Reset clears the simulated account back to its starting virtual cash.
-    page.once('dialog', (d) => void d.accept());
     await page.locator('[data-testid="paper-reset"]').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reset account', exact: true }).click();
     await expect(page.locator('[data-position-row="equity:US:AAPL"]')).toHaveCount(0, { timeout: 30_000 });
     await expect(page.locator('[data-testid="paper-equity"]')).toHaveText(equityAtRest);
     await expect(page.locator('[data-wallet-row="USD"]')).toContainText('$100,000.00');

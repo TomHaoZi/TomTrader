@@ -60,7 +60,7 @@ export function Sidebar() {
   const set = usePrefs((s) => s.set);
 
   return (
-    <nav className="flex h-full flex-col justify-between overflow-y-auto py-2" aria-label="Primary">
+    <nav className="flex h-full flex-col justify-between overflow-y-auto py-2" aria-label={t('nav.primary')}>
       <div className="flex flex-col gap-4 px-2">
         {GROUPS.map((group) => (
           <div key={group.titleKey} className="flex flex-col gap-0.5">
@@ -98,10 +98,10 @@ export function Sidebar() {
             'flex items-center gap-2 rounded-[10px] px-2.5 py-[7px] text-[12px] text-ink-muted hover:bg-surface-alt hover:text-ink',
             collapsed && 'justify-center px-0',
           )}
-          aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+          aria-label={collapsed ? t('shell.expandNav') : t('shell.collapseNav')}
         >
           {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
-          {!collapsed && <span>Collapse</span>}
+          {!collapsed && <span>{t('shell.collapse')}</span>}
         </button>
         {!collapsed && (
           <p className="px-2 pb-1 text-[10px] leading-relaxed text-ink-faint">

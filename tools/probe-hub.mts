@@ -2,7 +2,7 @@ process.env.TOMTRADER_DEMO = '1';
 process.env.TOMTRADER_DB = ':memory:';
 const { attach, detach, hubState, subscribe } = await import('../src/server/realtime');
 const frames: any[] = [];
-attach('probe', (f) => frames.push(f), () => undefined);
+attach('probe', (f) => { frames.push(f); }, () => undefined);
 subscribe('probe', ['equity:US:AAPL', 'index:US:^GSPC']);
 await new Promise((r) => setTimeout(r, 4000));
 console.log('state', JSON.stringify(hubState()));

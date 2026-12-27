@@ -117,6 +117,7 @@ function RouteSkeleton() {
 }
 
 function MobileTabBar() {
+  const { t } = useI18n();
   // Tiger-style bottom tabs: icon above a short label, orange when active.
   const items: { href: string; labelKey: StringKey; icon: typeof Home }[] = [
     { href: '/', labelKey: 'nav.overview', icon: Home },
@@ -126,7 +127,7 @@ function MobileTabBar() {
     { href: '/portfolio', labelKey: 'nav.portfolio', icon: Wallet },
   ];
   return (
-    <nav data-testid="mobile-tabs" className="flex shrink-0 items-stretch border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary">
+    <nav data-testid="mobile-tabs" className="flex shrink-0 items-stretch border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden" aria-label={t('nav.primary')}>
       {items.map((item) => (
         <MobileTab key={item.href} {...item} />
       ))}

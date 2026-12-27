@@ -37,19 +37,38 @@ export function idsFromRequest(req: Request, params: URLSearchParams): Promise<s
 }
 
 /** A route that throws must still answer with something the client understands. */
+/**
+ * Routes may signal failure *within* their happy shape — the detail route's
+ * `unknown-instrument` is the case that was returning HTTP 200 on a 404
+ * (device probe 2026-12-22): a body marker `httpStatus` paired with `error`
+ * now really sets the status code. api.ts already reads JSON bodies from
+ * non-2xx responses, so clients keep their message and gain the right code.
+ */
 export async function guarded<T>(fn: () => Promise<T>, label: string): Promise<NextResponse> {
   try {
     ensureBoot();
-    return json(await fn());
+    const value = await fn();
+    const record = value as Record<string, unknown> | null;
+    if (record && typeof record === 'object' && typeof record.error === 'string' && typeof record.httpStatus === 'number' && record.httpStatus >= 400 && record.httpStatus <= 599) {
+      const body = { ...record };
+      delete body.httpStatus;
+      return json(body, { status: record.httpStatus as number });
+    }
+    return json(value);
   } catch (e) {
     const message = redact((e as Error)?.message ?? e);
+    // A restore that is swapping the database file marks itself retryable;
+    // answer 503 so the client can ask again, instead of an opaque 500 from a
+    // handle that was closed underneath the request.
+    const retryable = (e as { status?: unknown })?.status === 503;
     return json(
       {
         error: message,
         label,
+        retryable,
         generatedAt: Date.now(),
       },
-      { status: 500 },
+      { status: retryable ? 503 : 500 },
     );
   }
 }

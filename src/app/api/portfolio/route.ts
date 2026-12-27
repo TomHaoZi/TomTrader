@@ -9,6 +9,9 @@ export const dynamic = 'force-dynamic';
 
 const CURRENCIES = new Set<string>(['USD', 'CNY', 'HKD', 'JPY', 'EUR', 'GBP', 'KRW', 'TWD', 'INR', 'AUD', 'BRL']);
 
+/** Far beyond any real position, and it keeps quantity × price finite. */
+const MAX_AMOUNT = 1e12;
+
 export async function GET(req: NextRequest) {
   const valuation = (req.nextUrl.searchParams.get('currency') ?? 'USD') as CurrencyCode;
   if (!CURRENCIES.has(valuation)) return fail('unsupported valuation currency', 400);
@@ -99,7 +102,9 @@ function validate(body: Body): string | null {
       const q = Number(row.quantity);
       const c = Number(row.averageCost);
       if (!['number', 'string'].includes(typeof row.quantity) || !Number.isFinite(q) || q <= 0) return 'quantity must be a positive number';
+      if (q > MAX_AMOUNT) return 'quantity must be at most 1e12';
       if (!['number', 'string'].includes(typeof row.averageCost) || !Number.isFinite(c) || c <= 0) return 'average cost must be a positive number';
+      if (c > MAX_AMOUNT) return 'average cost must be at most 1e12';
       if (row.currency !== undefined && row.currency !== resolveInstrument(row.instrumentId!)?.currency) return 'holding currency must match the instrument trading currency';
       if (row.currency && !CURRENCIES.has(row.currency)) return `unsupported currency ${row.currency}`;
       if (row.purchasedAt !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(row.purchasedAt) || !Number.isFinite(Date.parse(row.purchasedAt)) || new Date(row.purchasedAt).toISOString().slice(0, 10) !== row.purchasedAt)) return 'purchase date must be YYYY-MM-DD';
@@ -114,7 +119,9 @@ function validate(body: Body): string | null {
       if ((body.currency ?? current.currency) !== instrument?.currency) return 'holding currency must match the instrument trading currency';
     }
     if (body.quantity !== undefined && (!['number', 'string'].includes(typeof body.quantity) || !Number.isFinite(Number(body.quantity)) || !(Number(body.quantity) > 0))) return 'quantity must be positive';
+    if (body.quantity !== undefined && Number(body.quantity) > MAX_AMOUNT) return 'quantity must be at most 1e12';
     if (body.averageCost !== undefined && (!['number', 'string'].includes(typeof body.averageCost) || !Number.isFinite(Number(body.averageCost)) || Number(body.averageCost) <= 0)) return 'average cost must be positive';
+    if (body.averageCost !== undefined && Number(body.averageCost) > MAX_AMOUNT) return 'average cost must be at most 1e12';
     if (body.purchasedAt !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(body.purchasedAt) || !Number.isFinite(Date.parse(body.purchasedAt)) || new Date(body.purchasedAt).toISOString().slice(0, 10) !== body.purchasedAt)) return 'invalid purchase date';
     if (body.currency && !CURRENCIES.has(body.currency)) return 'unsupported currency';
   }

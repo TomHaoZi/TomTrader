@@ -60,7 +60,7 @@ export function Toasts() {
   if (!toasts.length) return null;
 
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[300px] flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[300px] max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((toast) => (
         <div
           key={toast.id}
@@ -83,7 +83,9 @@ export function Toasts() {
             )}
             {toast.body ? <p className="num mt-0.5 text-[11px] leading-snug text-ink-muted">{toast.body}</p> : null}
           </div>
-          <button type="button" onClick={() => setToasts((prev) => prev.filter((x) => x.id !== toast.id))} className="shrink-0 text-ink-faint hover:text-ink" aria-label="Dismiss">
+          {/* A toast is dismissed with a tap, so the control needs a real box:
+              13 px is a mouse target. */}
+          <button type="button" onClick={() => setToasts((prev) => prev.filter((x) => x.id !== toast.id))} className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[2px] text-ink-faint hover:text-ink [@media(pointer:coarse)]:h-[30px] [@media(pointer:coarse)]:w-[30px]" aria-label={t('common.close')}>
             <X size={13} />
           </button>
         </div>

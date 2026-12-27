@@ -33,15 +33,15 @@
   /* text */
   --t-ink: #111318;
   --t-ink-secondary: #4a5060;
-  --t-ink-muted: #7c8394;
-  --t-ink-faint: #a5abb8;
+  --t-ink-muted: #596376;
+  --t-ink-faint: #687386;
   --t-ink-inverse: #ffffff;
 
   /* accent: Tiger orange, used for selection, primary actions and focus */
   --t-accent: #ff6a00;
   --t-accent-hover: #e95f00;
   --t-accent-soft: #fff1e5;
-  --t-accent-ink: #ffffff;
+  --t-accent-ink: #221407;
 
   /* Data colours are declared once per light/dark pair, then bound to a
      convention. Never bind --t-up/--t-down to each other: that is a custom
@@ -84,14 +84,14 @@
 
   --t-ink: #f2f4f7;
   --t-ink-secondary: #bcc3ce;
-  --t-ink-muted: #838b99;
-  --t-ink-faint: #5e6675;
+  --t-ink-muted: #a7b0bf;
+  --t-ink-faint: #909bad;
   --t-ink-inverse: #0b0c0f;
 
   --t-accent: #ff7a1a;
   --t-accent-hover: #ff8c3a;
   --t-accent-soft: rgba(255, 122, 26, 0.14);
-  --t-accent-ink: #ffffff;
+  --t-accent-ink: #221407;
 
   --tt-green: #1ecb7c;
   --tt-green-soft: #0e2a1d;
@@ -227,6 +227,7 @@ h4 {
   letter-spacing: -0.01em;
 }
 
+@layer base {
 a {
   color: var(--t-accent);
   text-decoration: none;
@@ -234,6 +235,7 @@ a {
 a:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
 }
 
 :focus-visible {
@@ -402,7 +404,17 @@ a:hover {
   width: max-content;
   animation: tt-tape 90s linear infinite;
 }
-.tape-host:hover .tape-track {
+/* Pause while the pointer rests on the tape — but only where hover exists.
+   On a touch screen `:hover` sticks after a tap, which would stop the tape for
+   good; there a pressed finger pauses it instead. A hidden tab is paused from
+   the component, so a backgrounded tablet spends no GPU on a moving strip. */
+@media (hover: hover) {
+  .tape-host:hover .tape-track {
+    animation-play-state: paused;
+  }
+}
+.tape-host:active .tape-track,
+.tape-host[data-paused='true'] .tape-track {
   animation-play-state: paused;
 }
 @keyframes tt-tape {
@@ -423,3 +435,131 @@ a:hover {
 .tt-shell-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 768px) { .tt-shell-grid { grid-template-columns: var(--tt-sidebar-width) minmax(0, 1fr); } }
 @media (min-width: 1280px) { .tt-shell-grid { grid-template-columns: var(--tt-sidebar-width) minmax(0, 1fr) var(--tt-panel-width); } }
+
+/* --------------------------------------------------------------------------
+   Wide-reference scrollers (market clock lanes)
+   On phones these carry a min-width that exceeds the viewport, so the scroll
+   container lets the full 24-hour timeline be reached instead of clipping it.
+   A soft right-edge fade signals that more content exists off-screen.
+   -------------------------------------------------------------------------- */
+.tt-clock-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 767px) {
+  /* Soft right-edge fade so a clipped-looking timeline reads as "swipe for more". */
+  .tt-clock-scroll {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+  }
+}
+
+/* ── vc43 motion layer ─────────────────────────────────────────────────── */
+@keyframes sk-shimmer {
+  0% { background-position: 140% 0; }
+  100% { background-position: -140% 0; }
+}
+.sk-shimmer {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--t-surface-alt) 70%, transparent) 20%,
+    color-mix(in oklab, var(--t-line) 55%, transparent) 45%,
+    color-mix(in oklab, var(--t-surface-alt) 70%, transparent) 70%
+  );
+  background-size: 220% 100%;
+  animation: sk-shimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes tile-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+.heatmap-tile-enter {
+  animation: tile-in 220ms ease-out both;
+}
+
+@keyframes layer-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.layer-in {
+  animation: layer-in 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-shimmer { animation: none; }
+  .heatmap-tile-enter { animation: none; }
+  .layer-in { animation: none; }
+}
+
+/* ── vc43b: deeper motion ─────────────────────────────────────────────── */
+@keyframes scrim-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.scrim-in {
+  animation: scrim-fade 160ms ease-out both;
+}
+
+@keyframes chart-draw {
+  from { opacity: 0.001; transform: translateY(4px) scaleY(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.chart-draw {
+  animation: chart-draw 240ms ease-out both;
+  transform-origin: bottom center;
+}
+
+/* While a theme flips, every painted surface glides between palettes. */
+html.theme-anim body,
+html.theme-anim .tt-card,
+html.theme-anim [class*='bg-canvas'],
+html.theme-anim [class*='bg-surface'] {
+  transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease;
+}
+
+/* Pointer-accurate readers get a 1px lift; thumbs never do. */
+@media (hover: hover) and (pointer: fine) {
+  a.tt-card[data-hoverable], button.tt-card[data-hoverable] {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+  a.tt-card[data-hoverable]:hover, button.tt-card[data-hoverable]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px -10px rgb(0 0 0 / 28%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim-in { animation: none; }
+  .chart-draw { animation: none; }
+  html.theme-anim body,
+  html.theme-anim .tt-card,
+  html.theme-anim [class*='bg-canvas'],
+  html.theme-anim [class*='bg-surface'] { transition: none; }
+  a.tt-card[data-hoverable]:hover, button.tt-card[data-hoverable]:hover { transform: none; }
+}
+
+/* ── vc54: narrow-screen table stacking (portrait Pad at 720 px, phones) ──
+   The watchlist (840 min-w) and explore (760) tables used to clamp their
+   市场/成交量 columns into per-character vertical text and shove 状态 plus
+   the row actions behind a silent horizontal scroll. Below 920 px the rows
+   become wrapping blocks: every cell stays on ONE line (nowrap + ellipsis),
+   the action buttons land inside the viewport, and nothing needs sideways
+   scrolling. Wide/tablet-landscape rendering is untouched. */
+@media (max-width: 919px) {
+  table.stack-narrow { min-width: 0; }
+  table.stack-narrow thead { display: none; }
+  table.stack-narrow,
+  table.stack-narrow tbody,
+  table.stack-narrow tr { display: block; width: 100%; }
+  table.stack-narrow tr { border-bottom: 1px solid var(--t-line); padding: 8px 10px; }
+  table.stack-narrow tbody tr:last-child { border-bottom: 0; }
+  table.stack-narrow td {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+    border-bottom: 0;
+  }
+}

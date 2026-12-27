@@ -2,10 +2,12 @@
 import { Picker } from '@/app/(app)/watchlist/page';
 import { Block,Page } from '@/components/Page';
 import { ChangeText,displayName,PriceText } from '@/components/quote';
-import { Button,EmptyState,ErrorState,Field,Modal,Segmented,SelectInput,TextInput } from '@/components/ui';
+import { Button,ConfirmDialog,EmptyState,ErrorState,Field,Modal,Segmented,SelectInput,TextInput } from '@/components/ui';
 import { api } from '@/lib/api';
 import { resolveInstrument } from '@/lib/clientInstruments';
 import { formatClock,formatPercent,formatPrice } from '@/lib/format';
+import { usePendingAction } from '@/lib/hooks';
+import type { StringKey } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
 import { useInterest } from '@/lib/useInterest';
 import type { AlertCondition,PriceAlert } from '@/server/types';
@@ -17,6 +19,17 @@ import Link from 'next/link';
 import { useEffect,useRef,useState } from 'react';
 
 const CONDITION_TYPES: AlertCondition['type'][] = ['price-above', 'price-below', 'change-percent-above', 'change-percent-below'];
+
+type Translate = (key: StringKey, vars?: Record<string, string | number>) => string;
+
+/** The alerts API answers in English; map the two messages a form can trigger. */
+function localizeAlertError(raw: string, t: Translate): string {
+  if (/^threshold must be a number/.test(raw)) return t('alerts.needThreshold');
+  if (/^threshold must be greater/.test(raw)) return t('alerts.thresholdPositive');
+  if (/^threshold must not be negative/.test(raw)) return t('alerts.thresholdNotNegative');
+  if (/^cooldown must be/.test(raw)) return t('alerts.needCooldown');
+  return raw;
+}
 
 /**
  * Alerts page.
@@ -34,8 +47,6 @@ export default function AlertsPage() {
   useInterest(alertIds);
   const events = useUserData((s) => s.alertEvents);
   const load = useUserData((s) => s.loadAlerts);
-  const toggle = useUserData((s) => s.toggleAlert);
-  const del = useUserData((s) => s.deleteAlert);
   const snapshots = useLive((s) => s.snapshots);
   const notificationsOptIn = usePrefs((s) => s.notificationsOptIn);
   const setPref = usePrefs((s) => s.set);
@@ -60,8 +71,13 @@ export default function AlertsPage() {
     // The trigger log is written by the server-side evaluator, so this page
     // re-reads it on a slow timer while open: the user should not have to
     // reload to see that an alert fired.
-    const timer = setInterval(() => void load(), 15_000);
-    return () => clearInterval(timer);
+    // A backgrounded tablet does not need the trigger log re-read every
+    // fifteen seconds, and the first thing a returning reader wants is the
+    // current log.
+    const tick = () => { if (!document.hidden) void load(); };
+    const timer = setInterval(tick, 15_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, [load]);
 
   return (
@@ -85,6 +101,7 @@ export default function AlertsPage() {
           {permission === 'granted' ? (
             <Segmented
               size="sm"
+              ariaLabel={t('alerts.notificationChannel')}
               value={notificationsOptIn ? 'on' : 'off'}
               onChange={(v) => setPref('notificationsOptIn', v === 'on')}
               options={[{ value: 'on', label: locale === 'zh' ? '系统通知' : 'System' }, { value: 'off', label: locale === 'zh' ? '站内通知' : 'In-app' }]}
@@ -124,27 +141,9 @@ export default function AlertsPage() {
                       {alert.lastTriggeredAt ? ` · ${t('alerts.lastFired')}: ${formatClock(alert.lastTriggeredAt, zoneOf(), locale, { date: true })}` : ''}
                     </p>
                   </div>
-                  <div className="w-[70px] text-right"><PriceText snapshot={snap} size="sm" /></div>
-                  <div className="w-[64px] text-right"><ChangeText snapshot={snap} size="sm" showGlyph={false} /></div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void toggle(alert.id, !alert.enabled)}
-                      title={alert.enabled ? t('alerts.paused') : t('alerts.enabled')}
-                      className={
-                        alert.enabled
-                          ? 'rounded-[3px] border border-[var(--t-up)]/40 bg-[var(--t-up-soft)] px-1.5 py-[2px] text-[10.5px] text-[var(--t-up-strong)]'
-                          : 'rounded-[3px] border border-line px-1.5 py-[2px] text-[10.5px] text-ink-muted'
-                      }
-                    >
-                      {alert.enabled ? t('alerts.enabled') : t('alerts.paused')}
-                    </button>
-                    <Button size="icon" variant="ghost" aria-label={locale === 'zh' ? '修改提醒' : 'Edit alert'} onClick={() => setEditing(alert)}><Pencil size={12} /></Button>
-                    {!alert.enabled ? <BellOff size={12} className="text-ink-faint" /> : null}
-                    <button type="button" onClick={() => void del(alert.id)} title={t('alerts.delete')} aria-label={t('alerts.delete')} className="rounded-[2px] p-1 text-ink-faint hover:text-[var(--t-down)]">
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
+                  <div data-testid="alert-price" className="min-w-[70px] shrink-0 whitespace-nowrap text-right"><PriceText snapshot={snap} size="sm" /></div>
+                  <div data-testid="alert-change" className="min-w-[64px] shrink-0 whitespace-nowrap text-right"><ChangeText snapshot={snap} size="sm" showGlyph={false} /></div>
+                  <AlertRowActions alert={alert} onEdit={() => setEditing(alert)} />
                 </div>
               );
             })}
@@ -170,6 +169,55 @@ export default function AlertsPage() {
   );
 }
 
+/**
+ * Toggle and delete are one tap each. A toggle sent twice comes back
+ * unchanged, and a second delete answers 404 and rolls the row back with an
+ * error the reader never caused, so each row owns one in-flight guard.
+ */
+function AlertRowActions({ alert, onEdit }: { alert: PriceAlert; onEdit: () => void }) {
+  const { t, locale } = useI18n();
+  const toggle = useUserData((s) => s.toggleAlert);
+  const del = useUserData((s) => s.deleteAlert);
+  const { pending, run } = usePendingAction();
+  // Deleting an alert cannot be undone, and on a touch screen the button is
+  // one stray tap away, so it asks first.
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void run(() => toggle(alert.id, !alert.enabled))}
+        title={alert.enabled ? t('alerts.paused') : t('alerts.enabled')}
+        className={
+          alert.enabled
+            ? 'rounded-[3px] border border-[var(--t-up)]/40 bg-[var(--t-up-soft)] px-1.5 py-[2px] text-[10.5px] text-[var(--t-up-strong)] disabled:opacity-50 [@media(pointer:coarse)]:min-h-[30px] [@media(pointer:coarse)]:px-2.5'
+            : 'rounded-[3px] border border-line px-1.5 py-[2px] text-[10.5px] text-ink-muted disabled:opacity-50 [@media(pointer:coarse)]:min-h-[30px] [@media(pointer:coarse)]:px-2.5'
+        }
+      >
+        {alert.enabled ? t('alerts.enabled') : t('alerts.paused')}
+      </button>
+      <Button size="icon" variant="ghost" aria-label={locale === 'zh' ? '修改提醒' : 'Edit alert'} onClick={onEdit}><Pencil size={12} /></Button>
+      {!alert.enabled ? <BellOff size={12} className="text-ink-faint" /> : null}
+      <button type="button" disabled={pending} onClick={() => setConfirming(true)} title={t('alerts.delete')} aria-label={t('alerts.delete')} className="flex h-[20px] w-[20px] items-center justify-center rounded-[2px] text-ink-faint hover:text-[var(--t-down)] disabled:opacity-50 [@media(pointer:coarse)]:h-[30px] [@media(pointer:coarse)]:w-[30px]">
+        <Trash2 size={12} />
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        title={t('alerts.deleteConfirmTitle')}
+        body={t('alerts.deleteConfirm', { symbol: alert.instrumentId.split(':')[2] })}
+        confirmLabel={t('alerts.delete')}
+        cancelLabel={t('common.cancel')}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void run(() => del(alert.id));
+        }}
+      />
+    </div>
+  );
+}
+
 function conditionValue(c: AlertCondition): string {
   if (c.type === 'price-above' || c.type === 'price-below') return formatPrice(c.threshold, { assetType: 'equity', currency: 'USD' } as never, 'en', { symbol: false })?.text ?? String(c.threshold);
   if (c.type === 'change-percent-above' || c.type === 'change-percent-below') return formatPercent(Math.abs(c.threshold), 'en');
@@ -184,6 +232,8 @@ function CreateAlert({ open, onClose, initial, instrumentIdOnCreate }: { open: b
   const [threshold, setThreshold] = useState(initial && 'threshold' in initial.condition ? String(initial.condition.threshold) : '');
   const [cooldown, setCooldown] = useState(String(initial?.cooldownMinutes ?? 30));
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const snap = useLive((s) => instrumentId ? s.snapshots[instrumentId] : undefined);
   const instrument = instrumentId ? resolveInstrument(instrumentId) : null;
   const price = snap?.quote?.last;
@@ -204,23 +254,32 @@ function CreateAlert({ open, onClose, initial, instrumentIdOnCreate }: { open: b
             <Button
               size="sm"
               variant="primary"
-              disabled={!instrumentId || !threshold}
+              disabled={!instrumentId || !threshold || busy}
               onClick={async () => {
+                if (submitting.current || !instrumentId) return;
+                const level = Number(threshold);
+                const wait = Number(cooldown);
+                if (!Number.isFinite(level) || (isPercent ? Math.abs(level) === 0 : level <= 0)) { setError(t('alerts.needThreshold')); return; }
+                if (!cooldown.trim() || !Number.isFinite(wait) || wait < 0 || wait > 1440) { setError(t('alerts.needCooldown')); return; }
                 setError(null);
                 const condition: AlertCondition =
                   type === 'price-above'
-                    ? { type, threshold: Number(threshold) }
+                    ? { type, threshold: level }
                     : type === 'price-below'
-                      ? { type, threshold: Number(threshold) }
+                      ? { type, threshold: level }
                       : type === 'change-percent-above'
-                        ? { type, threshold: Math.abs(Number(threshold)) }
-                        : { type, threshold: Math.abs(Number(threshold)) };
-                const message = initial ? (await api.alerts.post({ op: 'update', id: initial.id, condition, cooldownMinutes: Number(cooldown) })).error : await useUserData.getState().createAlert({
-                  instrumentId: instrumentId!,
+                        ? { type, threshold: Math.abs(level) }
+                        : { type, threshold: Math.abs(level) };
+                submitting.current = true;
+                setBusy(true);
+                const message = initial ? (await api.alerts.post({ op: 'update', id: initial.id, condition, cooldownMinutes: wait })).error : await useUserData.getState().createAlert({
+                  instrumentId,
                   condition,
-                  cooldownMinutes: Number(cooldown),
+                  cooldownMinutes: wait,
                 });
-                if (message) setError(message);
+                submitting.current = false;
+                setBusy(false);
+                if (message) setError(localizeAlertError(message, t));
                 else {
                   await useUserData.getState().loadAlerts();
                   onClose();
@@ -257,7 +316,7 @@ function CreateAlert({ open, onClose, initial, instrumentIdOnCreate }: { open: b
             </Field>
           </div>
           <p className="text-[10.5px] leading-relaxed text-ink-faint">{t('alerts.unsupported')}</p>
-          {error ? <p className="text-[11.5px] text-[var(--t-down)]">{error}</p> : null}
+          {error ? <p role="alert" className="text-[11.5px] text-[var(--t-down)]">{error}</p> : null}
         </div>
       </Modal>
       <Picker

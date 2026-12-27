@@ -2,12 +2,13 @@
 import { Picker } from '@/app/(app)/watchlist/page';
 import { Block,Page } from '@/components/Page';
 import { PriceText,displayName,stockHref } from '@/components/quote';
-import { Button,EmptyState,ErrorState,Field,Modal,Segmented,Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { Button,ConfirmDialog,EmptyState,ErrorState,Field,Modal,Segmented,Spinner } from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { apiErrorText } from '@/lib/apiError';
 import { resolveInstrument } from '@/lib/clientInstruments';
 import { currencySymbol,formatAgo,formatChange,formatPercent,formatValue } from '@/lib/format';
 import { useNow } from '@/lib/hooks';
-import { marketName } from '@/lib/i18n';
+import { marketName, type StringKey } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
 import { useAsync } from '@/lib/useAsync';
 import { useInterest } from '@/lib/useInterest';
@@ -20,6 +21,33 @@ import Link from 'next/link';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 
 const CURRENCIES: CurrencyCode[] = ['USD', 'CNY', 'HKD', 'EUR', 'JPY', 'GBP'];
+
+type Translate = (key: StringKey, vars?: Record<string, string | number>) => string;
+
+/**
+ * The portfolio API answers with English sentences. Every message a user can
+ * actually trigger is mapped to a localised string here, so a Chinese session
+ * never shows half-translated validation errors; anything unmapped (network,
+ * HTTP) falls through unchanged.
+ */
+function localizePortfolioError(raw: string, t: Translate): string {
+  if (/^quantity must be at most/.test(raw) || /^average cost must be at most/.test(raw)) return t('portfolio.errorAmountTooLarge');
+  if (/^quantity must be/.test(raw)) return t('portfolio.needQuantity');
+  if (/^average cost must be/.test(raw)) return t('portfolio.needCost');
+  if (/purchase date/.test(raw)) return t('portfolio.needDate');
+  if (/currency must match/.test(raw)) return t('portfolio.errorCurrency');
+  if (/^unsupported currency/.test(raw)) return t('portfolio.errorUnsupportedCurrency');
+  if (/^unknown instrument/.test(raw)) return t('portfolio.errorUnknownInstrument');
+  if (/at most 1000 rows/.test(raw)) return t('portfolio.errorTooManyRows');
+  return raw;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Same rule the server applies: a calendar date that survives a round trip. */
+function isCalendarDate(value: string): boolean {
+  return ISO_DATE.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
 
 /**
  * Read-only portfolio tracker.
@@ -40,13 +68,16 @@ export default function PortfolioPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  // Removing a holding cannot be undone, and on a touch screen the button is
+  // one stray tap away while the table scrolls, so it asks first.
+  const [confirmRemove, setConfirmRemove] = useState<PortfolioSummary['positions'][number] | null>(null);
   const refreshPolicy = usePrefs((s) => s.refreshPolicy);
   const lastRefresh = useRef(0);
 
   const load = useAsync(
     useCallback(async () => {
       const response = await api.portfolio.get(valuation);
-      if (response.error || !response.data) throw new Error(response.error ?? 'Portfolio request failed');
+      if (response.error || !response.data) throw new ApiError(response.error ?? 'Portfolio request failed', response.status);
       return response.data as PortfolioSummary;
     }, [valuation]),
     [valuation],
@@ -106,7 +137,7 @@ export default function PortfolioPage() {
       <p className="text-[10.5px] text-ink-faint"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a> · {locale === 'zh' ? '每日参考汇率 · 盈亏按当前汇率折算成本和市值，不含历史汇兑收益' : 'Daily reference FX · cost and value translated at current FX; historical currency return excluded'}</p>
       {load.loading && !data ? <Spinner label={t('common.loading')} /> : null}
       {actionError ? <p role="alert" className="text-[11.5px] text-[var(--t-down)]">{actionError}</p> : null}
-      {load.error ? <ErrorState title={t('common.error')} body={load.error} onRetry={load.reload} /> : null}
+      {load.error ? <ErrorState title={t('common.error')} body={`${apiErrorText(load.status, locale)} (${load.error})`} onRetry={load.reload} /> : null}
 
       {data && positions.length === 0 ? (
         <Block flush>
@@ -158,7 +189,7 @@ export default function PortfolioPage() {
 
           <Block flush title={t('portfolio.title')} subtitle={data.fx ? `${data.fx.source} · ${data.fx.tier}` : undefined}>
             <div className="overflow-x-auto">
-              <table data-testid="portfolio-table" className="w-full min-w-[900px] border-collapse text-[12.5px]">
+              <table data-testid="portfolio-table" className="stack-narrow w-full min-[920px]:min-w-[900px] border-collapse text-[12.5px]">
                 <thead>
                   <tr className="border-b border-line text-left text-[10px] uppercase tracking-[0.06em] text-ink-faint">
                     <th className="px-3 py-2 font-medium">{t('common.symbol')}</th>
@@ -189,7 +220,7 @@ export default function PortfolioPage() {
                         <td className="num px-3 py-[6px] text-right text-ink-secondary">{formatValue(p.averageCost, locale, 2)}</td>
                         <td className="px-3 py-[6px] text-right">
                           <PriceText snapshot={live ?? undefined} />
-                          <p className="text-[10px] text-ink-faint">{p.currency !== p.instrument.currency ? '≠ trading currency' : ''}</p>
+                          <p className="text-[10px] text-ink-faint">{p.currency !== p.instrument.currency ? t('portfolio.currencyMismatch') : ''}</p>
                         </td>
                         <td className="num px-3 py-[6px] text-right text-ink">
                           {p.marketValue === null ? <span className="text-ink-faint">{t('common.unavailable')}</span> : `${currencySymbol(data.valuationCurrency)}${formatValue(p.marketValue, locale, 2)}`}
@@ -211,16 +242,8 @@ export default function PortfolioPage() {
                             title={t('portfolio.remove')}
                             aria-label={t('portfolio.remove')}
                             disabled={removing !== null}
-                            onClick={async () => {
-                              if (removing) return;
-                              setActionError(null);
-                              setRemoving(p.id);
-                              const result = await api.portfolio.post({ op: 'remove', id: p.id });
-                              setRemoving(null);
-                              if (result.error) setActionError(result.error);
-                              else load.reload();
-                            }}
-                            className="rounded-[2px] p-1 text-ink-faint hover:text-[var(--t-down)]"
+                            onClick={() => setConfirmRemove(p)}
+                            className="flex h-[20px] w-[20px] items-center justify-center rounded-[2px] text-ink-faint hover:text-[var(--t-down)] [@media(pointer:coarse)]:h-[30px] [@media(pointer:coarse)]:w-[30px]"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -243,6 +266,26 @@ export default function PortfolioPage() {
 
       <AddHolding open={addOpen} onClose={() => setAddOpen(false)} onSaved={() => load.reload()} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onDone={() => load.reload()} t={t} />
+      <ConfirmDialog
+        open={confirmRemove !== null}
+        title={t('portfolio.removeConfirmTitle')}
+        body={confirmRemove ? t('portfolio.removeConfirm', { symbol: confirmRemove.instrument.displaySymbol }) : undefined}
+        confirmLabel={t('portfolio.remove')}
+        cancelLabel={t('common.cancel')}
+        onClose={() => setConfirmRemove(null)}
+        onConfirm={() => {
+          const target = confirmRemove;
+          setConfirmRemove(null);
+          if (!target) return;
+          setActionError(null);
+          setRemoving(target.id);
+          void api.portfolio.post({ op: 'remove', id: target.id }).then((result) => {
+            setRemoving(null);
+            if (result.error) setActionError(localizePortfolioError(result.error, t));
+            else load.reload();
+          });
+        }}
+      />
     </Page>
   );
 }
@@ -325,18 +368,24 @@ function AddHolding({ open, onClose, onSaved }: { open: boolean; onClose: () => 
               variant="primary"
               disabled={!instrumentId || busy}
               onClick={async () => {
+                if (busy || !instrumentId) return;
+                const q = Number(quantity);
+                const c = Number(cost);
+                if (!Number.isFinite(q) || q <= 0) { setError(t('portfolio.needQuantity')); return; }
+                if (!Number.isFinite(c) || c <= 0) { setError(t('portfolio.needCost')); return; }
+                if (!isCalendarDate(date)) { setError(t('portfolio.needDate')); return; }
                 setBusy(true);
                 setError(null);
                 const res = await api.portfolio.post({
                   op: 'add',
                   instrumentId,
-                  quantity: Number(quantity),
-                  averageCost: Number(cost),
+                  quantity: q,
+                  averageCost: c,
                   currency,
                   purchasedAt: date,
                 });
                 setBusy(false);
-                if (res.error) setError(res.error);
+                if (res.error) setError(localizePortfolioError(res.error, t));
                 else {
                   onSaved();
                   onClose();
@@ -377,7 +426,7 @@ function AddHolding({ open, onClose, onSaved }: { open: boolean; onClose: () => 
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="num h-[30px] rounded-[var(--t-radius-sm)] border border-line bg-surface px-2 text-[12.5px]" />
             </Field>
           </div>
-          {error ? <p className="text-[11.5px] text-[var(--t-down)]">{error}</p> : null}
+          {error ? <p role="alert" className="text-[11.5px] text-[var(--t-down)]">{error}</p> : null}
           <p className="text-[10.5px] leading-relaxed text-ink-faint">
             {locale === 'zh'
               ? '市值按交易货币计价后按上方标注的汇率换算；无法换算的持仓不会计入合计。'
@@ -398,7 +447,7 @@ function ExportButton({ onError }: { onError: (message: string | null) => void }
       onClick={async () => {
         onError(null);
         const res = await api.portfolio.post({ op: 'export' });
-        if (res.error || !res.data) { onError(res.error ?? 'Export failed'); return; }
+        if (res.error || !res.data) { onError(res.error ? localizePortfolioError(res.error, t) : t('portfolio.exportFailed')); return; }
         const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -413,7 +462,7 @@ function ExportButton({ onError }: { onError: (message: string | null) => void }
   );
 }
 
-function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: () => void; onDone: () => void; t: (k: never, v?: Record<string, string | number>) => string }) {
+function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: () => void; onDone: () => void; t: Translate }) {
   const [text, setText] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -422,10 +471,10 @@ function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: ()
     <Modal
       open={open}
       onClose={onClose}
-      title={t('portfolio.import' as never)}
+      title={t('portfolio.import')}
       footer={
         <>
-          <Button size="sm" onClick={onClose}>{t('common.cancel' as never)}</Button>
+          <Button size="sm" onClick={onClose}>{t('common.cancel')}</Button>
           <Button
             size="sm"
             variant="primary"
@@ -436,12 +485,12 @@ function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: ()
               try {
                 parsed = JSON.parse(text);
               } catch {
-                setMessage('invalid JSON');
+                setMessage(t('portfolio.invalidJson'));
                 return;
               }
               const holdings = parsed && typeof parsed === 'object' && 'holdings' in parsed && Array.isArray(parsed.holdings) ? parsed.holdings : [];
               if (!holdings.length) {
-                setMessage('no holdings array');
+                setMessage(t('portfolio.noHoldings'));
                 return;
               }
               submitting.current = true;
@@ -449,7 +498,7 @@ function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: ()
               const res = await api.portfolio.post({ op: 'import', holdings });
               submitting.current = false;
               setBusy(false);
-              setMessage(res.error ?? t('portfolio.imported' as never, { n: holdings.length }));
+              setMessage(res.error ? localizePortfolioError(res.error, t) : t('portfolio.imported', { n: holdings.length }));
               if (!res.error) {
                 onDone();
                 onClose();
@@ -457,7 +506,7 @@ function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: ()
               }
             }}
           >
-            {t('common.save' as never)}
+            {t('common.save')}
           </Button>
         </>
       }
@@ -469,7 +518,7 @@ function ImportDialog({ open, onClose, onDone, t }: { open: boolean; onClose: ()
         placeholder='{ "holdings": [ { "instrumentId": "equity:US:AAPL", "quantity": 100, "averageCost": 180.5, "currency": "USD", "purchasedAt": "2026-01-15" } ] }'
         className="num w-full rounded-[var(--t-radius-sm)] border border-line bg-surface p-2 font-mono text-[11px] outline-none focus:border-accent"
       />
-      {message ? <p className="mt-1 text-[11.5px] text-[var(--t-warn)]">{message}</p> : null}
+      {message ? <p role="status" className="mt-1 text-[11.5px] text-[var(--t-warn)]">{message}</p> : null}
     </Modal>
   );
 }

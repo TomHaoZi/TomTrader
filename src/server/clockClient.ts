@@ -1,6 +1,6 @@
 import { EXCHANGES,PRIMARY_CLOCK_EXCHANGES } from './exchanges';
 import { calendarVerified } from './holidays';
-import { getMarketStatus,planDay,zoned } from './marketstatus';
+import { extendedWindows, getMarketStatus,planDay,zoned } from './marketstatus';
 import type { ExchangeCode,MarketState } from './types';
 
 /**
@@ -17,6 +17,7 @@ export interface ClockSegment {
   closeAt: number;
   date: string;
   earlyClose: boolean;
+  lateOpen?: boolean;
 }
 
 export interface ClockRowLite {
@@ -27,6 +28,8 @@ export interface ClockRowLite {
   minutesToNextOpen: number | null;
   minutesToNextClose: number | null;
   segmentsToday: ClockSegment[];
+  /** Pre/post-auction windows of the venue day (empty when the venue has none). */
+  extendedToday: { openAt: number; closeAt: number; kind: 'pre' | 'after' }[];
   timezone: string;
 }
 
@@ -45,7 +48,8 @@ export function buildClock(now = Date.now(), exchanges: ExchangeCode[] = PRIMARY
       localNowMs: now,
       minutesToNextOpen,
       minutesToNextClose,
-      segmentsToday: (calendarVerified(exchange, today) ? plan.segments : []).map((s) => ({ openAt: s.openAt, closeAt: s.closeAt, date: today, earlyClose: s.earlyClose })),
+      segmentsToday: (calendarVerified(exchange, today) ? plan.segments : []).map((s) => ({ openAt: s.openAt, closeAt: s.closeAt, date: today, earlyClose: s.earlyClose, lateOpen: s.lateOpen })),
+      extendedToday: calendarVerified(exchange, today) ? extendedWindows(exchange, today, plan) : [],
       timezone: info.timezone,
     };
   });

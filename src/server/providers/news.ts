@@ -62,7 +62,7 @@ export async function getMarketWire(limit = 30): Promise<CapabilityResult<NewsIt
     timeoutMs: 10_000,
     headers: { Referer: 'https://finance.eastmoney.com/' },
   });
-  if (!res.ok) return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+  if (!res.ok) return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
   const items = (res.data.data?.fastNewsList ?? []).map((n) => emItem(n, 'Eastmoney 7×24 wire'));
   return ok(items);
 }
@@ -84,7 +84,7 @@ export async function getGlobalFinanceNews(limit = 20): Promise<CapabilityResult
     timeoutMs: 10_000,
     headers: { Referer: 'https://finance.eastmoney.com/' },
   });
-  if (!res.ok) return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+  if (!res.ok) return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
   return ok((res.data.data?.list ?? []).map((n) => emItem(n, 'Eastmoney finance')));
 }
 
@@ -100,6 +100,194 @@ function symbolList(value: EmWireItem['stockList']): string[] {
     .slice(0, 8);
 }
 
+/**
+ * The wire's own detail URL if the feed carries one; failing that, Eastmoney's
+ * article path built from the story code (`202612223960584566` →
+ * `finance.eastmoney.com/a/<code>.html`) — verified live on 2026-12-22: the
+ * page answers 200 and contains the item's own headline. No shape, no link:
+ * the portal front page was never a story address.
+ */
+function emNewsUrl(n: EmWireItem): string | null {
+  const direct = n.uniqueUrl?.trim();
+  if (direct && /^https?:\/\//i.test(direct) && !/^https?:\/\/(www\.)?finance\.eastmoney\.com\/?$/i.test(direct)) {
+    return direct.replace(/^http:/i, 'https:');
+  }
+  if (n.code && /^\d{14,}$/.test(n.code)) return `https://finance.eastmoney.com/a/${n.code}.html`;
+  return null;
+}
+
+/**
+ * Per-symbol news via Eastmoney's own search host (search-api-web) — probed
+ * LIVE 2026-12-22 for US (AAPL), CN (贵州茅台), HK (腾讯控股) and DE (思爱普):
+ * sorted by time, each row carries date/title/content/mediaName/url. This is
+ * what the tablet never got: the per-symbol leg was Yahoo-only and Yahoo is
+ * 403 on the mainland, so every /api/news?id= answer was
+ * `symbol feed: rate-limited`. Items are tagged with the requested symbol —
+ * a keyword-search attribution, honest as long as the UI names the source,
+ * which it does (each row prints its mediaName).
+ */
+const EM_SEARCH = 'https://search-api-web.eastmoney.com/search/jsonp';
+
+interface EmArticle {
+  date?: string;
+  title?: string;
+  content?: string;
+  mediaName?: string;
+  url?: string;
+  code?: string;
+}
+
+export async function getSymbolNews(instrument: { displaySymbol: string; name: string; nameZh: string | null }, count = 10): Promise<CapabilityResult<NewsItem[]>> {
+  if (!publicFeedsEnabled()) return err('unsupported', 'Public news adapter disabled; data rights not confirmed.');
+  const keyword = (instrument.nameZh || instrument.name || instrument.displaySymbol).trim();
+  if (!keyword) return err('not-found', 'Nothing to search for this instrument.');
+  const param = JSON.stringify({
+    uid: '',
+    keyword,
+    type: ['cmsArticleWebOld'],
+    client: 'web',
+    clientVersion: 'curr',
+    clientType: 'web',
+    param: { cmsArticleWebOld: { searchScope: 'all', sort: 'default', count: Math.min(Math.max(count * 2, 12), 48), pageindex: 1, preTag: '', postTag: '' } },
+  });
+  const res = await raw(EM_SEARCH, {
+    query: { cb: 'tt_probe', param },
+    retries: 1,
+    timeoutMs: 4_000,
+    headers: { Referer: 'https://so.eastmoney.com/' },
+  });
+  if (!res.ok) return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+  if (res.res.status !== 200) return err('network', `Eastmoney search returned HTTP ${res.res.status}`);
+  let body = res.res.body.trim();
+  if (body.startsWith('tt_probe(')) body = body.slice('tt_probe('.length);
+  if (body.endsWith(');')) body = body.slice(0, -2); else if (body.endsWith(')')) body = body.slice(0, -1);
+  let parsed: { result?: { cmsArticleWebOld?: EmArticle[] } };
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return err('parse-error', 'Eastmoney search answered non-JSON');
+  }
+  // Relevance, then freshness (vc45 follow-up): cmsArticleWebOld is a FULL-TEXT
+  // search, and a Tokyo query once led with a Philippines EV story that merely
+  // mentioned 丰田 in passing. Articles whose TITLE carries the company's own
+  // name or code lead; body-only mentions sink below title hits but above
+  // anonymous filler; same-title duplicates collapse. No invention — every row
+  // still shows its real publisher.
+  const rawTerms = [instrument.nameZh, instrument.name, instrument.displaySymbol];
+  // '丰田汽车' must match a '丰田' headline: strip the boilerplate suffixes
+  // Chinese listings bolt onto company names, keeping any 2+ character core.
+  const suffixes = ['汽车', '集团', '控股', '股份', '公司', '银行', '国际', '技术', '电子', '能源', '半导体', '精密', '通信', '工业', '中国', '矿业界', '酒业'];
+  const terms = new Set<string>();
+  for (const t of rawTerms) {
+    const v = (t ?? '').trim().toLowerCase();
+    if (v.length < 2) continue;
+    terms.add(v);
+    let core = v;
+    for (const suf of suffixes) {
+      if (core.length - suf.length >= 2 && core.endsWith(suf)) core = core.slice(0, -suf.length);
+    }
+    if (core.length >= 2 && core !== v) terms.add(core);
+  }
+  const seenTitles = new Set<string>();
+  const scored: { item: NewsItem; score: number }[] = [];
+  for (const a of parsed.result?.cmsArticleWebOld ?? []) {
+    const title = decodeEntities((a.title ?? '').replace(/<[^>]+>/g, '')).trim();
+    const stamp = a.date ? Date.parse(a.date.replace(' ', 'T') + '+08:00') : NaN;
+    if (!title || !Number.isFinite(stamp)) continue;
+    const url = a.url && /^https?:\/\//i.test(a.url) ? a.url.replace(/^http:/i, 'https:') : null;
+    const tLow = title.toLowerCase();
+    const cLow = (a.content ?? '').toLowerCase();
+    let score = 0;
+    for (const term of terms) {
+      if (tLow.includes(term)) score += 100;
+      else if (cLow.includes(term)) score += 10;
+    }
+    const tKey = tLow.replace(/\s+/g, '').slice(0, 40);
+    if (tKey && seenTitles.has(tKey)) continue;
+    if (tKey) seenTitles.add(tKey);
+    scored.push({
+      score,
+      item: {
+        id: `emsearch:${a.code ?? stamp}:${title.slice(0, 24)}`,
+        title,
+        publisher: decodeEntities(a.mediaName ?? 'Eastmoney search'),
+        publishedAt: stamp,
+        url,
+        summary: a.content ? decodeEntities(a.content.replace(/<[^>]+>/g, '')).slice(0, 220) : null,
+        symbols: [instrument.displaySymbol],
+        category: 'symbol',
+        thumbnail: null,
+        provider: 'eastmoney',
+      },
+    });
+  }
+  scored.sort((x, y) => y.score - x.score || y.item.publishedAt - x.item.publishedAt);
+  return ok(scored.map((x) => x.item));
+}
+
+/**
+ * Sina Finance's public roll feeds (feed.mix.sina.com.cn) — no key, answers
+ * from the mainland even when every Yahoo door is shut (verified 2026-12-22:
+ * lid 2510 股市即时滚动 / 2516 财经要闻, title+url+ctime+summary fields).
+ * These are GLOBAL category streams; they only ever enter a symbol page via
+ * explicit title/summary mention matching in getNews, never as pretended
+ * per-symbol coverage.
+ */
+const SINA_ROLL = 'https://feed.mix.sina.com.cn/api/roll/get';
+const SINA_LIDS = ['2510', '2516'];
+
+interface SinaRollItem {
+  title?: string;
+  url?: string;
+  ctime?: string | number;
+  summary?: string;
+  intro?: string;
+}
+
+export async function getSinaRolls(limitPerFeed = 30): Promise<CapabilityResult<NewsItem[]>> {
+  if (!publicFeedsEnabled()) return err('unsupported', 'Public news adapter disabled; data rights not confirmed.');
+  const out: NewsItem[] = [];
+  let okAny = false;
+  for (const lid of SINA_LIDS) {
+    const res = await fetchJson<{ result?: { data?: SinaRollItem[] } }>(SINA_ROLL, {
+      query: { pageid: '153', lid, num: Math.min(limitPerFeed, 50) },
+      retries: 1,
+      timeoutMs: 6_000,
+      headers: { Referer: 'https://finance.sina.com.cn/' },
+    });
+    if (!res.ok) continue;
+    okAny = true;
+    for (const a of res.data.result?.data ?? []) {
+      const title = decodeEntities((a.title ?? '').trim());
+      const stamp = typeof a.ctime === 'number' ? a.ctime * 1000 : Date.parse(String(a.ctime ?? ''));
+      if (!title || !Number.isFinite(stamp)) continue;
+      out.push({
+        id: `sinaroll:${a.url ?? stamp}:${title.slice(0, 24)}`,
+        title,
+        publisher: '新浪财经滚动',
+        publishedAt: stamp,
+        url: a.url && /^https?:\/\//i.test(a.url) ? a.url : null,
+        summary: a.summary || a.intro ? decodeEntities(String(a.summary ?? a.intro)).slice(0, 220) : null,
+        symbols: [],
+        category: 'wire',
+        thumbnail: null,
+        provider: 'sina',
+      });
+    }
+  }
+  if (!okAny) return err('network', 'Sina roll feeds did not answer.');
+  out.sort((a, b) => b.publishedAt - a.publishedAt);
+  return ok(out);
+}
+
+/** Mention-match global stream items to an instrument by name/code core — the
+ *  last honest resort when the dedicated symbol feed is rate-limited. */
+export function mentionsInstrument(item: NewsItem, names: string[], displaySymbol: string): boolean {
+  const hay = `${item.title} ${item.summary ?? ''}`.toLowerCase();
+  if (names.some((n) => n.length >= 2 && hay.includes(n.toLowerCase()))) return true;
+  return /^[A-Z]{2,5}$/.test(displaySymbol) && new RegExp(`\\b${displaySymbol}\\b`).test(hay);
+}
+
 function emItem(n: EmWireItem, publisher: string): NewsItem {
   const stamp = n.showTime ? Date.parse(n.showTime.replace(' ', 'T') + '+08:00') : NaN;
   return {
@@ -107,7 +295,8 @@ function emItem(n: EmWireItem, publisher: string): NewsItem {
     title: decodeEntities((n.title ?? n.summary ?? '').trim()),
     publisher,
     publishedAt: stamp,
-    url: n.uniqueUrl ? n.uniqueUrl.replace(/^http:/, 'https:') : 'https://finance.eastmoney.com/',
+    url: emNewsUrl(n),
+    summary: n.summary && n.summary.trim() !== n.title?.trim() ? decodeEntities(n.summary.trim()) : null,
     symbols: symbolList(n.stockList),
     category: 'wire',
     thumbnail: null,
@@ -117,7 +306,7 @@ function emItem(n: EmWireItem, publisher: string): NewsItem {
 
 export async function getPolicyNews(): Promise<CapabilityResult<NewsItem[]>> {
   const res = await raw(FED_RSS, { retries: 2, timeoutMs: 12_000 });
-  if (!res.ok) return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+  if (!res.ok) return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
   const items = parseRss(res.res.body).map((r) => ({
     id: `fed:${r.link ?? r.title}`,
     title: decodeEntities(r.title ?? '').replace(/^Federal Reserve Board\s*-\s*/i, ''),

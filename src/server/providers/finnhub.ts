@@ -39,7 +39,7 @@ export class FinnhubProvider implements MarketDataProvider {
         if (quotes.length) return ok(quotes);
         if (res.error.status === 401) return err('no-key', 'Finnhub rejected the personal key. Check your key in Settings.');
         if (res.error.status === 403) return err('unsupported', 'Finnhub account does not permit this quote. Check account entitlements.');
-        return err(res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
+        return err(res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network', res.error.message, res.error.retryAfterMs);
       }
       if (res.data.error) return quotes.length ? ok(quotes) : err('unsupported', 'Finnhub refused this request; check account entitlements.');
       const quote = parseFinnhubQuote(i, res.data, this.declaredTier());

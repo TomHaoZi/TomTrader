@@ -35,6 +35,9 @@ export interface Prefs {
   notificationsOptIn: boolean;
   recentSearches: string[];
   sidebarCollapsed: boolean;
+  tickerTapeVisible: boolean;
+  /** The reader stopped the tape. A stored choice, separate from hiding it. */
+  tickerTapePaused: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -51,6 +54,8 @@ export const DEFAULT_PREFS: Prefs = {
   notificationsOptIn: false,
   recentSearches: [],
   sidebarCollapsed: false,
+  tickerTapeVisible: true,
+  tickerTapePaused: false,
 };
 
 interface PrefsStore extends Prefs {
@@ -132,12 +137,16 @@ export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
 export function applyThemeToDocument(prefs: Pick<Prefs, 'theme' | 'locale' | 'convention'>): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  // Theme switches repaint every surface; a 300ms colour glide (only while the
+  // class is on — added here, removed below) keeps the flip from flashing.
+  root.classList.add('theme-anim');
   const theme = resolveTheme(prefs.theme);
   root.classList.toggle('dark', theme === 'dark');
   root.dataset.theme = theme;
   root.dataset.priceConvention = prefs.convention;
   root.lang = prefs.locale === 'zh' ? 'zh-CN' : 'en';
   root.dataset.ttReady = '1';
+  window.setTimeout(() => root.classList.remove('theme-anim'), 340);
 }
 
 /** The theme attribute used by `window.matchMedia` listeners in system mode. */

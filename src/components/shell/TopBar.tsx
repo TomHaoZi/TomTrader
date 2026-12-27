@@ -1,7 +1,7 @@
 'use client';
 import { Kbd } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { useNow } from '@/lib/hooks';
+import { useNow,useShortcutModifier } from '@/lib/hooks';
 import { buildClock } from '@/server/clockClient';
 import { formatClock } from '@/lib/format';
 import { marketName } from '@/lib/i18n';
@@ -10,7 +10,7 @@ import { EXCHANGES } from '@/server/exchanges';
 import type { ExchangeCode } from '@/server/types';
 import { useLive } from '@/stores/live';
 import { usePrefs } from '@/stores/prefs';
-import { Moon,Search,Settings,Sun } from 'lucide-react';
+import { Moon,PanelRightOpen,Search,Settings,Sun } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 
@@ -26,6 +26,8 @@ export function TopBar() {
   const theme = usePrefs((s) => s.theme);
   const set = usePrefs((s) => s.set);
   const connection = useLive((s) => s.connection);
+  const shortcut = useShortcutModifier();
+  const panelOpen = usePrefs((s) => s.contextPanelOpen);
   const clock = useNow();
   const clockBucket = clock === null ? null : Math.floor(clock / 30_000);
   // Venue state is independent of which quote rows this route subscribes to.
@@ -62,13 +64,27 @@ export function TopBar() {
       >
         <Search size={14} className="shrink-0" />
         <span className="truncate">{t('shell.searchPlaceholder')}</span>
-        <span className="ml-auto hidden items-center gap-1 sm:flex">
-          <Kbd>⌘</Kbd>
-          <Kbd>K</Kbd>
-        </span>
+        {shortcut ? (
+          <span className="ml-auto hidden items-center gap-1 sm:flex">
+            <Kbd>{shortcut === 'meta' ? '⌘' : 'Ctrl'}</Kbd>
+            <Kbd>K</Kbd>
+          </span>
+        ) : null}
       </Link>
 
       <div className="ml-auto flex items-center gap-2.5">
+        {/* Touch affordance for search. The full search box only renders from
+            `md` up; on phones it is hidden, but /search is explicitly built as
+            the keyboard-less entry point — so expose it as an icon button. */}
+        <Link
+          href="/search"
+          className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-transparent text-ink-muted hover:bg-surface-inset hover:text-ink md:hidden"
+          aria-label={t('search.title')}
+          title={t('shell.searchPlaceholder')}
+        >
+          <Search size={16} />
+        </Link>
+
         <div className="hidden items-center gap-1.5 text-[11px] text-ink-muted sm:flex" title={t('overview.subtitle', { open: openVenues.open, total: openVenues.total, at: '' }).trim()}>
           <span className={cn('led', openVenues.open > 0 && 'pulse-dot')} style={{ background: openVenues.open ? 'var(--t-up)' : 'var(--t-flat)' }} />
           <span className="num">
@@ -85,10 +101,24 @@ export function TopBar() {
           <span className="text-[10px] uppercase text-ink-faint">{localZone.split('/').pop()?.replace(/_/g, ' ')}</span>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-full border border-line bg-surface-alt px-2.5 py-[4px]" title={`${connectionLabel} · ${t('settings.providers')}`}>
+        <div className="flex items-center gap-1.5 rounded-full border border-line bg-surface-alt px-2.5 py-[4px]" data-testid="connection-pill" title={`${connectionLabel} · ${t('settings.providers')}`}>
           <span className={cn('led', connection === 'open' && 'pulse-dot', connectionTone)} />
           <span className="hidden text-[11px] text-ink-muted sm:inline">{connectionLabel}</span>
         </div>
+
+        {/* The panel's own close button is the only other control for it, so
+            without this a hidden panel could never come back. */}
+        {!panelOpen ? (
+          <button
+            type="button"
+            onClick={() => set('contextPanelOpen', true)}
+            className="hidden h-[30px] w-[30px] items-center justify-center rounded-full border border-transparent text-ink-muted hover:bg-surface-inset hover:text-ink xl:flex"
+            aria-label={t('shell.showPanel')}
+            title={t('shell.showPanel')}
+          >
+            <PanelRightOpen size={15} />
+          </button>
+        ) : null}
 
         <button
           type="button"

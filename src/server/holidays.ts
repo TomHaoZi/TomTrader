@@ -21,6 +21,13 @@ export interface EarlyClose {
   date: string;
   /** Exchange-local close minute for that day. */
   closeMin: number;
+  /**
+   * Exchange-local minute the day FIRST trades — B3's Ash Wednesday opens
+   * 13:00 after the Carnival shutdown (B3 2026 calendar, verified 2026-12-22;
+   * the model gap was flagged last round rather than faked). Without this the
+   * clock called 10:00–13:00 `open` on a board that trades nothing.
+   */
+  openMin?: number;
   name: string;
   nameZh: string;
   confidence: Confidence;
@@ -159,43 +166,71 @@ const JP: Holiday[] = [
 
 
 const KR: Holiday[] = [
-  '2026-01-01|New Year’s Day|元旦|high',
-  '2026-02-16|Lunar New Year (Eve)|春节前一天|best-effort',
-  '2026-02-17|Lunar New Year|春节|best-effort',
-  '2026-02-18|Lunar New Year (Day 2)|春节后一天|best-effort',
-  '2026-03-02|Independence Movement Day (observed)|三一节（补休）|best-effort',
-  '2026-05-05|Children’s Day|儿童节|high',
-  '2026-05-25|Buddha’s Birthday (observed)|佛诞日（补休）|best-effort',
-  '2026-06-06|Memorial Day|显忠日|high',
-  '2026-08-17|Liberation Day (observed)|光复节（补休）|best-effort',
-  '2026-10-05|Chuseok (Eve)|秋夕前一天|best-effort',
-  '2026-10-06|Chuseok|秋夕|best-effort',
-  '2026-10-07|Chuseok (Day 2)|秋夕后一天|best-effort',
-  '2026-10-09|Hangul Day|韩文日|high',
+  // Global.KRX official 2026 market-holiday table (verified 2026-12-22);
+  // Memorial Day 06-06 falls on a Saturday and is NOT a market closure there.
+  '2026-01-01|New Year\u2019s Day|元旦|high',
+  '2026-02-16|Seollal (Lunar New Year)|春节|high',
+  '2026-02-17|Seollal (Lunar New Year)|春节|high',
+  '2026-02-18|Seollal (Lunar New Year)|春节|high',
+  '2026-03-02|Independence Movement Day (substitute)|三一节补休|high',
+  '2026-05-01|Labor Day|劳动节|high',
+  '2026-05-05|Children\u2019s Day|儿童节|high',
+  '2026-05-25|Buddha\u2019s Birthday (substitute)|佛诞日补休|high',
+  '2026-06-03|Local elections (temporary holiday)|地方选举临时休市|high',
+  '2026-07-17|Constitution Day (temporary holiday)|制宪节临时休市|high',
+  '2026-08-17|Liberation Day (substitute)|光复节补休|high',
+  '2026-09-24|Chuseok|中秋节|high',
+  '2026-09-25|Chuseok|中秋节|high',
+  '2026-10-05|National Foundation Day (substitute)|开天节补休|high',
+  '2026-10-09|Hangul Proclamation Day|韩文日|high',
   '2026-12-25|Christmas Day|圣诞节|high',
+  '2026-12-31|Year-end market closure|年末休市|high',
 ].map(parseLine);
 
 const TW: Holiday[] = [
-  '2026-01-01|New Year’s Day|元旦|high',
-  '2026-02-16|Lunar New Year|春节|best-effort',
-  '2026-02-17|Lunar New Year|春节除夕|best-effort',
-  '2026-02-18|Lunar New Year|大年初一|best-effort',
-  '2026-02-19|Lunar New Year|春节假期|best-effort',
-  '2026-02-20|Lunar New Year|春节假期|best-effort',
-  '2026-02-27|Peace Memorial Day (observed)|二二八和平纪念日（补休）|best-effort',
-  '2026-04-03|Tomb Sweeping Day (observed)|清明节（补休）|best-effort',
+  // TWSE 2026 closure schedule (markethours.io + marketsopen traceable to the
+  // exchange notice, verified 2026-12-22). 12-31 is a TRADING day — the old
+  // year-end entry was wrong and is removed.
+  '2026-01-01|New Year\u2019s Day|元旦|high',
+  '2026-02-12|Pre-Lunar New Year closure|春节预备休市|high',
+  '2026-02-13|Pre-Lunar New Year closure|春节预备休市|high',
+  '2026-02-16|Lunar New Year\u2019s Eve|除夕|high',
+  '2026-02-17|Lunar New Year|春节|high',
+  '2026-02-18|Lunar New Year|春节|high',
+  '2026-02-19|Lunar New Year|春节|high',
+  '2026-02-20|Lunar New Year (observed)|春节补休|high',
+  '2026-02-27|Peace Memorial Day (observed)|二二八和平纪念日补休|high',
+  '2026-04-03|Children\u2019s Day (observed)|儿童节补休|high',
+  '2026-04-06|Tomb Sweeping Day (observed)|清明节补休|high',
   '2026-05-01|Labour Day|劳动节|high',
-  '2026-09-28|Teachers’ Day|教师节|high',
-  '2026-10-09|Double Tenth Day (observed)|国庆日（补休）|best-effort',
-  '2026-12-31|Year-end rest|年底假日|high',
+  '2026-06-19|Dragon Boat Festival|端午节|high',
+  '2026-09-25|Mid-Autumn Festival|中秋节|high',
+  '2026-09-28|Teachers\u2019 Day|教师节|high',
+  '2026-10-09|Double Tenth Day (observed)|国庆日补休|high',
+  '2026-10-26|Taiwan Retrocession Day (observed)|光复节补休|high',
+  '2026-12-25|Constitution Day|行宪纪念日|high',
 ].map(parseLine);
 
 const IN: Holiday[] = [
+  // NSE/BSE 2026 trading-holiday list (both exchanges publish the identical
+  // 16-closure calendar used here; isthemarketopen cross-checked 2026-12-22
+  // against the exchange circulars).
+  '2026-01-15|Maharashtra Municipal Elections (special closure)|马哈拉施特拉地方选举特别休市|best-effort',
   '2026-01-26|Republic Day|共和国日|high',
+  '2026-03-03|Holi|胡里节|best-effort',
+  '2026-03-20|Shri Ram Navami|罗摩诞辰|best-effort',
+  '2026-03-31|Shri Mahavir Jayanti|大雄诞辰|best-effort',
   '2026-04-03|Good Friday|耶稣受难日|high',
-  '2026-08-15|Independence Day|独立日|high',
-  '2026-10-02|Gandhi Jayanti|圣雄甘地诞辰|high',
-  '2026-12-25|Christmas Day|圣诞节|high',
+  '2026-04-14|Dr. Baba Saheb Ambedkar Jayanti|安贝德卡尔诞辰|best-effort',
+  '2026-05-01|Maharashtra Day|马哈拉施特拉日|best-effort',
+  '2026-05-28|Bakri Id|宰牲节|best-effort',
+  '2026-06-26|Muharram|阿祖拉|best-effort',
+  '2026-09-14|Ganesh Chaturthi|象头神节|best-effort',
+  '2026-10-02|Mahatma Gandhi Jayanti|圣雄甘地诞辰|high',
+  '2026-10-20|Dussehra|十胜节|best-effort',
+  '2026-11-10|Diwali Balipratipada|排灯节|best-effort',
+  '2026-11-24|Guru Nanak Jayanti|那纳克诞辰|best-effort',
+  '2026-12-25|Christmas|圣诞节|high',
 ].map(parseLine);
 
 const AU: Holiday[] = [
@@ -228,7 +263,9 @@ const BR: Holiday[] = [
   '2026-11-02|Day of the Dead|亡灵节|high',
   '2026-11-15|Proclamation of the Republic|共和国宣言日|high',
   '2026-11-20|Black Consciousness Day|黑人意识日|high',
+  '2026-12-24|Christmas Eve (no session)|圣诞前夕休市|high',
   '2026-12-25|Christmas Day|圣诞节|high',
+  '2026-12-31|New Year\u2019s Eve (no session)|年末休市|high',
 ].map(parseLine);
 
 function parseLine(line: string): Holiday {
@@ -263,16 +300,16 @@ export const CALENDARS: Record<ExchangeCode, CalendarEntry> = {
   XSHE: { holidays: CN_2026, earlyCloses: [], verifiedYears: [2026] },
   HKEX: { holidays: HK_2026, earlyCloses: halfDays(['2026-02-16','2026-12-24','2026-12-31'], 720), verifiedYears: [2026] },
   XTKS: { holidays: [...JP, ...dates(['2026-12-31'], 'Market holiday', '交易所休市')], earlyCloses: [], verifiedYears: [2026] },
-  KRX: { holidays: KR, earlyCloses: [], partial: true },
-  TWSE: { holidays: TW, earlyCloses: [], partial: true },
-  NSE: { holidays: IN, earlyCloses: [], partial: true },
-  BSE: { holidays: IN, earlyCloses: [], partial: true },
+  KRX: { holidays: KR, earlyCloses: [], verifiedYears: [2026] },
+  TWSE: { holidays: TW, earlyCloses: [], verifiedYears: [2026] },
+  NSE: { holidays: IN, earlyCloses: [], verifiedYears: [2026] },
+  BSE: { holidays: IN, earlyCloses: [], verifiedYears: [2026] },
   ASX: { holidays: AU, earlyCloses: halfDays(['2026-12-24','2026-12-31'], 850), verifiedYears: [2026] },
   XETRA: { holidays: DE_2026, earlyCloses: [], verifiedYears: [2026] },
   XEUR: { holidays: EURONEXT_2026, earlyCloses: halfDays(['2026-12-24','2026-12-31'], 845).map((d) => ({ ...d, confidence: 'best-effort' as const })), verifiedYears: [2026] },
   XLON: { holidays: UK, earlyCloses: halfDays(['2026-12-24','2026-12-31'], 750), verifiedYears: [2026] },
   XPAF: { holidays: EURONEXT_2026, earlyCloses: halfDays(['2026-12-24','2026-12-31'], 845).map((d) => ({ ...d, confidence: 'best-effort' as const })), verifiedYears: [2026] },
-  BVMF: { holidays: BR, earlyCloses: [], partial: true },
+  BVMF: { holidays: BR, earlyCloses: [{ date: '2026-02-18', closeMin: 17 * 60 + 55, openMin: 13 * 60, name: 'Ash Wednesday (opens 13:00)', nameZh: '圣灰星期三（13:00 开盘）', confidence: 'high' }], verifiedYears: [2026] },
   OTC: { holidays: [], earlyCloses: [], partial: true },
 };
 

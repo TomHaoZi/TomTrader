@@ -1,6 +1,7 @@
 'use client';
 import { cn } from '@/lib/cn';
 import { formatMarketCap,formatPercent,formatPrice } from '@/lib/format';
+import { useMediaQuery } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n-context';
 import type { HeatmapCell } from '@/shared/api';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
@@ -43,6 +44,11 @@ export function HeatmapTreemap({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(960);
   const [hover, setHover] = useState<HeatmapCell | null>(null);
+  const [armed, setArmed] = useState<string | null>(null);
+  const coarse = useMediaQuery('(pointer: coarse)');
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  // A pool or period switch must not leave a tile from the previous board armed.
+  const armedId = cells.some((c) => c.instrumentId === armed) ? armed : null;
 
   useEffect(() => {
     const el = hostRef.current;
@@ -68,11 +74,21 @@ export function HeatmapTreemap({
   }, [cells]);
 
   const place = useCallback(
-    (cell: HeatmapCell) => {
+    (cell: HeatmapCell, w: number, h: number) => {
       setHover(cell);
-      if (onSelect) onSelect(cell);
+      // A touch screen has no hover, so a tap has to do two jobs. A tile big
+      // enough to hit on purpose opens at once. A small tile would open on a
+      // tap that was meant for scrolling, so its first tap only shows the
+      // detail line and a second tap on the same tile opens it. With a mouse
+      // the hover already showed the detail, so a click opens straight away.
+      if (onSelect && (!coarse || isLargeTile(w, h) || armed === cell.instrumentId)) {
+        setArmed(null);
+        onSelect(cell);
+        return;
+      }
+      setArmed(cell.instrumentId);
     },
-    [onSelect],
+    [onSelect, coarse, armed],
   );
 
   return (
@@ -83,7 +99,7 @@ export function HeatmapTreemap({
             {locale === 'zh' ? '数据源未返回该市场池的涨跌数据。' : 'The connected providers returned no change data for this pool.'}
           </div>
         ) : null}
-        {layout.map(({ cell, x, y, w, h }) => {
+        {layout.map(({ cell, x, y, w, h }, tileIndex) => {
           const pct = cell.changePercent ?? 0;
           const tone = toneFor(pct, maxAbs);
           const showName = w > 46 && h > 22;
@@ -93,21 +109,29 @@ export function HeatmapTreemap({
               key={cell.instrumentId}
               type="button"
               data-heatmap-tile={cell.instrumentId}
-              onClick={() => place(cell)}
+              onClick={() => place(cell, w, h)}
+              aria-pressed={armedId === cell.instrumentId}
+              data-tile-size={isLargeTile(w, h) ? 'large' : 'small'}
               onMouseEnter={() => setHover(cell)}
               onFocus={() => setHover(cell)}
               onMouseLeave={() => setHover(null)}
               title={cellTitle(cell, locale)}
-              className={cn('absolute overflow-hidden p-1 text-left transition-[filter] duration-75 hover:brightness-[1.06] focus-visible:outline-2')}
+              className={cn(
+                'absolute overflow-hidden p-1 text-left hover:brightness-[1.06] focus-visible:outline-2',
+                !reduceMotion && 'transition-[left,top,width,height,filter] duration-[260ms] ease-out heatmap-tile-enter',
+              )}
               style={{
                 left: x + 1,
                 top: y + 1,
+                animationDelay: !reduceMotion ? `${Math.min(tileIndex, 12) * 16}ms` : undefined,
                 width: Math.max(0, w - 2),
                 height: Math.max(0, h - 2),
                 background: tone.background,
                 color: tone.foreground,
                 borderRadius: 2,
                 boxShadow: 'inset 0 0 0 1px color-mix(in oklab, var(--t-canvas) 55%, transparent)',
+                outline: armedId === cell.instrumentId ? '2px solid var(--t-accent)' : undefined,
+                outlineOffset: -2,
               }}
               aria-label={`${cell.name}: ${formatPercent(pct, locale)}`}
             >
@@ -123,11 +147,20 @@ export function HeatmapTreemap({
       <div className="flex flex-wrap items-center justify-between gap-3 text-[10.5px] text-ink-faint">
         <Legend maxAbs={maxAbs} />
         <span>
-          {hover ? cellTitle(hover, locale) : locale === 'zh' ? '悬停查看明细，点击打开证券' : 'hover for detail, click to open'}
+          {hover
+            ? cellTitle(hover, locale)
+            : coarse
+              ? locale === 'zh' ? '大区块点按直接打开；小区块先点按查看明细，再次点按打开' : 'a large tile opens on one tap; a small tile shows detail first and opens on the second'
+              : locale === 'zh' ? '悬停查看明细，点击打开证券' : 'hover for detail, click to open'}
         </span>
       </div>
     </div>
   );
+}
+
+/** A tile a finger can hit on purpose: comfortably larger than a fingertip. */
+function isLargeTile(w: number, h: number): boolean {
+  return w >= 72 && h >= 48;
 }
 
 function cellTitle(cell: HeatmapCell, locale: 'en' | 'zh'): string {
@@ -303,4 +336,4 @@ function quantile(values: number[], q: number): number {
   return sorted[index];
 }
 
-export const __internals = { squarify, layoutHeatmap, weightOf, quantile, toneFor };
+export const __internals = { squarify, layoutHeatmap, weightOf, quantile, toneFor, isLargeTile };

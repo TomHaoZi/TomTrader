@@ -8,6 +8,7 @@ listGroups,
 removeFromGroup,
 renameGroup,
 reorderGroup,
+reorderPinned,
 togglePinned,
 } from '@/server/userdata';
 import type { NextRequest } from 'next/server';
@@ -48,12 +49,18 @@ export async function POST(req: NextRequest) {
   }
   if (body.name !== undefined && (!body.name.trim() || body.name.length > 80)) return fail('name must contain 1 to 80 characters', 400);
   if (body.ids !== undefined && (!Array.isArray(body.ids) || body.ids.length > 400 || body.ids.some((id) => typeof id !== 'string'))) return fail('ids must be an array of up to 400 strings', 400);
+  // `splice` would silently coerce a fractional or negative index into a
+  // different position than the caller asked for.
+  if (body.position !== undefined && (!Number.isInteger(body.position) || body.position < 0)) return fail('position must be a non-negative integer', 400);
   switch (body.op) {
     case 'create':
       return guarded(() => Promise.resolve({ group: createGroup(body.name ?? 'New list') }), 'watchlist');
-    case 'rename':
+    case 'rename': {
       if (!body.groupId) return fail('groupId required', 400);
-      return guarded(() => Promise.resolve(renameGroup(body.groupId!, body.name ?? '')), 'watchlist');
+      if (!body.name) return fail('name required', 400);
+      const { groupId, name } = body;
+      return guarded(() => Promise.resolve(renameGroup(groupId, name)), 'watchlist');
+    }
     case 'delete':
       if (!body.groupId) return fail('groupId required', 400);
       return guarded(() => Promise.resolve(deleteGroup(body.groupId!)), 'watchlist');
@@ -68,6 +75,9 @@ export async function POST(req: NextRequest) {
     case 'reorder':
       if (!body.groupId || !Array.isArray(body.ids)) return fail('groupId and ids required', 400);
       return guarded(() => Promise.resolve(reorderGroup(body.groupId!, body.ids!)), 'watchlist');
+    case 'reorderPinned':
+      if (!body.groupId || !Array.isArray(body.ids)) return fail('groupId and ids required', 400);
+      return guarded(() => Promise.resolve(reorderPinned(body.groupId!, body.ids!)), 'watchlist');
     case 'pin':
       if (!body.groupId || !body.instrumentId) return fail('groupId and instrumentId required', 400);
       return guarded(() => Promise.resolve(togglePinned(body.groupId!, body.instrumentId!)), 'watchlist');

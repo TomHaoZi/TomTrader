@@ -2,7 +2,8 @@
 import { PriceChart } from '@/components/charts/PriceChart';
 import { ChangeText,PriceText,displayName,stockHref } from '@/components/quote';
 import { ErrorState,Modal,Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api , ApiError } from '@/lib/api';
+import { apiErrorText } from '@/lib/apiError';
 import { resolveInstrument } from '@/lib/clientInstruments';
 import { marketName } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
@@ -23,7 +24,13 @@ export function StockModal({ cell, onClose }: { cell: HeatmapCell | null; onClos
   const instrument = useMemo(() => (cell ? resolveInstrument(cell.instrumentId) : null), [cell]);
 
   const bars = useAsync(
-    useCallback(async () => (instrument ? ((await api.bars(instrument.id, range)).data as BarsResponse | null) : null), [instrument, range]),
+    useCallback(async () => {
+      if (!instrument) return null;
+      // A failed request must not render as "no history for this instrument".
+      const res = await api.bars(instrument.id, range);
+      if (res.error) throw new ApiError(res.error, res.status);
+      return res.data as BarsResponse | null;
+    }, [instrument, range]),
     [instrument?.id, range],
   );
 
@@ -50,7 +57,7 @@ export function StockModal({ cell, onClose }: { cell: HeatmapCell | null; onClos
           </header>
 
           {bars.loading && !bars.data ? <Spinner /> : null}
-          {bars.error && !bars.data ? <ErrorState title={bars.error} onRetry={bars.reload} /> : null}
+          {bars.error && !bars.data ? <ErrorState title={apiErrorText(bars.status, locale)} body={bars.error} onRetry={bars.reload} /> : null}
           {instrument ? (
             <PriceChart
               response={bars.data}
@@ -60,6 +67,7 @@ export function StockModal({ cell, onClose }: { cell: HeatmapCell | null; onClos
               onRange={setRange}
               exchange={instrument.exchange}
               instrument={instrument}
+              quoteLive={Number.isFinite(cell.last)}
               onRetry={bars.reload}
               height={280}
             />

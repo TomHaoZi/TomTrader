@@ -20,7 +20,7 @@ export function Page({ title, subtitle, actions, children, className, wide }: { 
 
 export function Block({ title, subtitle, right, children, className, flush }: { title?: ReactNode; subtitle?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn('tt-card min-w-0 overflow-hidden', className)}>
+    <section data-hoverable className={cn('tt-card min-w-0 overflow-hidden', className)}>
       {title ? (
         <header className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-3', flush && 'px-0')}>
           <div className="min-w-0">

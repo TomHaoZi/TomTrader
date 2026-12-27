@@ -1,7 +1,8 @@
 import type { QuoteSnapshot,SseFrame } from '../shared/api';
 import { TTL } from './cache';
+import { openPaperInstruments } from './paper';
 import { sleep } from './http';
-import { crossesThreshold,evaluateAlert,getSnapshots,onQuotesRefreshed,marketStatusFor,resolveInstrument } from './service';
+import { crossesThreshold,evaluateAlert,getSnapshots,onQuotesRefreshed,marketStatusFor,providerHealth,resolveInstrument } from './service';
 import type { PriceAlert } from './types';
 
 /**
@@ -25,7 +26,8 @@ import type { PriceAlert } from './types';
  * subscriptions, de-duplicated, and trimmed when the last client leaves.
  */
 
-type Listener = (frame: SseFrame) => void;
+/** Returns `false` when the reader is gone; anything else counts as delivered. */
+type Listener = (frame: SseFrame) => boolean | void;
 
 interface Client {
   id: string;
@@ -37,6 +39,8 @@ interface Client {
   paused: boolean;
   /** Each connection needs its own first snapshot, even when another tab has it. */
   pendingReplay: Set<string>;
+  /** Consecutive heartbeats the reader could not take. */
+  missed: number;
 }
 
 interface Hub {
@@ -92,11 +96,42 @@ export function registerAlertSource(
 
 export function attach(clientId: string, send: Listener, close: () => void): { subscribed: Set<string> } {
   const h = hub();
-  const client: Client = { id: clientId, send, close, subscribed: new Set(), connectedAt: Date.now(), paused: false, pendingReplay: new Set() };
+  const client: Client = { id: clientId, send, close, subscribed: new Set(), connectedAt: Date.now(), paused: false, pendingReplay: new Set(), missed: 0 };
   h.clients.get(clientId)?.close();
   h.clients.set(clientId, client);
+  const early = takeEarlySubscription(clientId);
+  if (early) {
+    for (const id of early) {
+      client.subscribed.add(id);
+      client.pendingReplay.add(id);
+    }
+    requestImmediateTick();
+  }
   startLoop();
   return { subscribed: client.subscribed };
+}
+
+/**
+ * Subscriptions that arrive before their stream does.
+ *
+ * The subscription POST and the EventSource are separate requests, so on a cold
+ * start over a slow link the POST can land first. Dropping it would leave the
+ * page with no quotes until the next route change, so the ids wait here briefly
+ * for `attach`.
+ */
+const earlySubscriptions = new Map<string, { ids: string[]; at: number }>();
+const EARLY_TTL_MS = 30_000;
+
+function rememberEarlySubscription(clientId: string, ids: string[]): void {
+  const now = Date.now();
+  for (const [id, entry] of earlySubscriptions) if (now - entry.at > EARLY_TTL_MS) earlySubscriptions.delete(id);
+  earlySubscriptions.set(clientId, { ids: ids.slice(0, 400), at: now });
+}
+
+function takeEarlySubscription(clientId: string): string[] | null {
+  const entry = earlySubscriptions.get(clientId);
+  earlySubscriptions.delete(clientId);
+  return entry && Date.now() - entry.at <= EARLY_TTL_MS ? entry.ids : null;
 }
 
 export function detach(clientId: string, expectedSend?: Listener): void {
@@ -120,7 +155,10 @@ export function detach(clientId: string, expectedSend?: Listener): void {
 export function subscribe(clientId: string, ids: string[]): { added: string[]; total: number } {
   const h = hub();
   const client = h.clients.get(clientId);
-  if (!client) return { added: [], total: 0 };
+  if (!client) {
+    rememberEarlySubscription(clientId, ids);
+    return { added: [], total: union().length };
+  }
   const wanted = new Set(ids.slice(0, 400));
   const added = [...wanted].filter((id) => !client.subscribed.has(id));
   client.subscribed = wanted;
@@ -176,6 +214,9 @@ function union(): string[] {
   }
   if (anyVisible) {
     for (const alert of alertInstruments) set.add(alert);
+    // Working limits must keep receiving quotes after leaving /trade. They
+    // share the visible client's poll and never become a background service.
+    for (const id of openPaperInstruments()) set.add(id);
   }
   return [...set];
 }
@@ -186,6 +227,11 @@ const alertInstruments = new Set<string>();
 export function registerAlertInstruments(ids: string[]): void {
   alertInstruments.clear();
   for (const id of ids) alertInstruments.add(id);
+}
+
+/** Drop change-detection state so the next tick re-pushes everything (database restore). */
+export function forgetSnapshots(): void {
+  hub().last.clear();
 }
 
 export function hubState() {
@@ -200,6 +246,16 @@ export function hubState() {
     lastError: h.lastError,
     clients: h.clients.size,
   };
+}
+
+/**
+ * The state frame a client gets on attach and after every tick. Provider
+ * health travels with it: a first paint is answered from cache and refreshed
+ * in the background, so a page that counts responding sources would otherwise
+ * keep the answer the process could give before it had fetched anything.
+ */
+export function stateFrame(): SseFrame {
+  return { type: 'state', at: Date.now(), state: { ...hubState(), paused: false, sources: providerHealth() } };
 }
 
 /* ------------------------------------------------------------------ loop */
@@ -222,8 +278,17 @@ function startLoop(): void {
   // detect a dead connection quickly.
   if (h.heartbeat) clearInterval(h.heartbeat);
   h.heartbeat = setInterval(() => {
-    for (const c of hub().clients.values()) {
-      c.send({ type: 'heartbeat', at: Date.now() });
+    for (const c of [...hub().clients.values()]) {
+      if (c.send({ type: 'heartbeat', at: Date.now() }) !== false) {
+        c.missed = 0;
+        continue;
+      }
+      // A reader that vanished without an abort (sleeping tablet, dropped NAT
+      // mapping) would otherwise keep its ids in the poll set forever.
+      if (++c.missed >= 2) {
+        detach(c.id, c.send);
+        c.close();
+      }
     }
   }, 25_000);
   h.heartbeat.unref?.();
@@ -301,6 +366,8 @@ function statusExchange(market: string): import('./types').ExchangeCode {
 }
 
 let ticking = false;
+/** What the last state frame told clients about provider health. */
+let healthSignature = '';
 
 async function tick(_reason: 'attach' | 'schedule'): Promise<void> {
   const h = hub();
@@ -332,6 +399,14 @@ async function tick(_reason: 'attach' | 'schedule'): Promise<void> {
 
     h.lastRefreshAt = Date.now();
     h.consecutiveErrors = 0;
+    // Provider health changes behind the first paint: a page that counts the
+    // sources which have answered must hear about it without a reload.
+    const health = providerHealth();
+    const signature = health.map((s) => `${s.provider}:${s.ok ? 1 : 0}:${s.lastSuccessAt ? 1 : 0}`).join('|');
+    if (signature !== healthSignature) {
+      healthSignature = signature;
+      broadcast(stateFrame());
+    }
     if (changed.length) broadcast({ type: 'quotes', at: Date.now(), quotes: changed });
     // Global change detection cannot provide a first frame to a second tab:
     // unchanged snapshots still need replay on subscribe, reconnect or resume.
@@ -351,7 +426,7 @@ async function tick(_reason: 'attach' | 'schedule'): Promise<void> {
     h2.consecutiveErrors += 1;
     h2.lastErrorAt = Date.now();
     h2.lastError = String((e as Error)?.message ?? e);
-    broadcast({ type: 'state', at: Date.now(), state: { ...hubState(), paused: false } });
+    broadcast(stateFrame());
     if (h2.consecutiveErrors === 3) {
       // Stop hammering a vendor that is clearly refusing us; the client will
       // still show cached values with a stale badge.

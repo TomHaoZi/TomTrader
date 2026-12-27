@@ -216,6 +216,10 @@ export interface MarketStatus {
   nextCloseAt: number | null;
   /** Exchange-local label of the session we are in or heading to. */
   nextEventLabel: string | null;
+  /** Chinese pairing of the same phrase — zh UIs must never print the raw English.
+   * Optional on the type so synthetic fixtures keep compiling; every server-built
+   * status carries it. */
+  nextEventLabelZh?: string | null;
   isHalfDay: boolean;
   /** Holiday name if the exchange is shut for a named reason. */
   reason: string | null;
@@ -240,7 +244,7 @@ export interface ExchangeInfo {
 
 /* --------------------------------------------------------------------- misc */
 
-export type ProviderId = 'finnhub' | 'hithink' | 'yahoo' | 'eastmoney' | 'tencent' | 'ths' | 'fx-open.er-api' | 'calendar' | 'demo';
+export type ProviderId = 'finnhub' | 'hithink' | 'yahoo' | 'eastmoney' | 'tencent' | 'sina' | 'frankfurter' | 'cboe' | 'ths' | 'fx-open.er-api' | 'calendar' | 'demo';
 
 /**
  * A capability answer is always explicit. `unsupported` is a first-class result
@@ -249,7 +253,7 @@ export type ProviderId = 'finnhub' | 'hithink' | 'yahoo' | 'eastmoney' | 'tencen
  */
 export type CapabilityResult<T> =
   | { ok: true; data: T }
-  | { ok: false; reason: 'unsupported' | 'rate-limited' | 'no-key' | 'network' | 'not-found' | 'parse-error'; message: string; retryAfterMs?: number };
+  | { ok: false; reason: 'unsupported' | 'rate-limited' | 'backpressure' | 'no-key' | 'network' | 'not-found' | 'parse-error'; message: string; retryAfterMs?: number };
 
 export function err<T>(
   reason: Extract<CapabilityResult<T>, { ok: false }>['reason'],
@@ -332,7 +336,14 @@ export interface NewsItem {
   title: string;
   publisher: string;
   publishedAt: number;
-  url: string;
+  /** A deep link to the story, or null when the feed has no real one. A link
+   *  to the publisher's front page is worse than no link: it promises a story
+   *  and delivers the portal, so such items go out with `url: null` and the
+   *  UI expands `summary` instead. */
+  url: string | null;
+  /** The feed's own body text, when it ships one (Eastmoney's 7×24 wire puts
+   *  the whole dispatch here). Rendered inline for items without a deep link. */
+  summary?: string | null;
   symbols: string[];
   category: string | null;
   thumbnail: string | null;

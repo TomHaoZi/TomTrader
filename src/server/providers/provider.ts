@@ -42,6 +42,11 @@ export interface MarketDataProvider {
   /** Declared latency for a market, per the vendor's own documentation. */
   declaredTier(market: MarketCode): FeedTier;
   getQuotes(instruments: Instrument[]): Promise<CapabilityResult<Quote[]>>;
+  /** Optional: can this adapter hold HISTORY for this instrument at all?
+   *  Checked before the request so unmapped rows never generate failure
+   *  events (vc51: sina recorded `unsupported` again and again for ^TPX
+   *  bars it was never wired to serve). */
+  supportsHistory?(instrument: Instrument): boolean;
   getHistoricalBars(
     instrument: Instrument,
     range: BarRange,

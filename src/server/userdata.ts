@@ -106,6 +106,20 @@ export function reorderGroup(groupId: string, ids: string[]): void {
   saveGroup(groupId, next, group.pinned);
 }
 
+/**
+ * Reorder the pinned rows among themselves. Pinned rows are drawn first, in
+ * this order, so this is the list a reader sees when one pinned row moves past
+ * another. Membership does not change, and a non-pinned id is ignored.
+ */
+export function reorderPinned(groupId: string, ids: string[]): void {
+  const group = getGroup(groupId);
+  if (!group) return;
+  const known = new Set(group.pinned);
+  const next = ids.filter((id) => known.has(id));
+  for (const id of group.pinned) if (!next.includes(id)) next.push(id);
+  saveGroup(groupId, group.instrumentIds, next);
+}
+
 export function togglePinned(groupId: string, instrumentId: string): void {
   const group = getGroup(groupId);
   if (!group) return;

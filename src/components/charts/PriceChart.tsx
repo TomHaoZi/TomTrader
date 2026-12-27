@@ -1,7 +1,8 @@
 'use client';
-import { EmptyState,ErrorState,Segmented,Spinner } from '@/components/ui';
+import { Button,EmptyState,ErrorState,Segmented,Spinner } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { formatBarTime,formatVolumePrecise } from '@/lib/format';
+import { useMediaQuery } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n-context';
 import { tierLabel } from '@/lib/i18n';
 import type { Bar,BarInterval,BarRange,Bars,ExchangeCode } from '@/server/types';
@@ -66,6 +67,7 @@ export function PriceChart({
   onRange,
   exchange,
   instrument,
+  quoteLive,
   onRetry,
   height = 380,
 }: {
@@ -76,11 +78,15 @@ export function PriceChart({
   onRange: (r: BarRange) => void;
   exchange: ExchangeCode;
   instrument: { displaySymbol: string; name: string; currency: string; assetType: string } | null;
+  /** True when the page is showing a live quote above the chart — the empty
+   * history state must then say so instead of reading like a dead symbol. */
+  quoteLive?: boolean;
   onRetry?: () => void;
   height?: number;
 }) {
   const { locale, resolvedTheme, convention, zoneOf } = useI18n();
   const zone = zoneOf(exchange);
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [kind, setKind] = useState<ChartKind>(instrument?.assetType === 'index' ? 'area' : 'candles');
   const [showVolume, setShowVolume] = useState(true);
   const [legend, setLegend] = useState<LegendState>({});
@@ -103,7 +109,23 @@ export function PriceChart({
   useEffect(() => {
     responseRef.current = series;
     barsMapRef.current = series ? new Map(series.bars.map((b) => [b.time, b])) : new Map();
+
   }, [series]);
+  // The glide-in replays on every new picture WITHOUT remounting the host —
+  // the node belongs to lightweight-charts; a React `key` here destroyed the
+  // live chart and broke the suite's continuity contracts (vc43b).
+  useEffect(() => {
+    if (reduceMotion || !series) return;
+    const el = hostRef.current;
+    if (!el) return;
+    el.classList.remove('chart-draw');
+    void el.offsetWidth;
+    el.classList.add('chart-draw');
+    // Intentionally value-scoped, not `series` identity: the tape re-creates
+    // the object on every poll, and an identity dep would replay the animation
+    // on unchanged data (flicker every 5 s).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [series?.bars.length, series?.meta.receivedAt, range, instrument?.displaySymbol, reduceMotion]);
 
   const palette = useMemo<Palette>(() => {
     // Same literal design tokens as globals.css; use semantic price convention.
@@ -323,10 +345,20 @@ export function PriceChart({
             { value: 'line', label: locale === 'zh' ? '折线' : 'Line' },
           ]}
         />
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-muted">
-          <input type="checkbox" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="h-3 w-3 accent-[var(--t-accent)]" />
+        <label className="flex cursor-pointer items-center gap-1.5 py-1 text-[11px] text-ink-muted [@media(pointer:coarse)]:min-h-[32px] [@media(pointer:coarse)]:px-1">
+          <input type="checkbox" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="h-3 w-3 accent-[var(--t-accent)] [@media(pointer:coarse)]:h-4 [@media(pointer:coarse)]:w-4" />
           {locale === 'zh' ? '成交量' : 'Volume'}
         </label>
+        {/* The five-day rescue answers with real daily bars — five points are
+            the honest picture, and the pill says why. */}
+        {range === '5D' && series?.interval === '1d' ? (
+          <span
+            className="rounded-full border border-line px-2 py-0.5 text-[10.5px] text-ink-faint"
+            title={locale === 'zh' ? '无已验证的五日分钟源，图为最近 5 个交易日日线' : 'No verified five-day minute source — these are the five most recent daily bars'}
+          >
+            {locale === 'zh' ? '日线粒度' : 'Daily bars'}
+          </span>
+        ) : null}
         <div className="ml-auto flex flex-wrap items-center gap-0.5">
           {RANGE_ORDER.map((r) => (
             <button
@@ -334,7 +366,7 @@ export function PriceChart({
               type="button"
               onClick={() => onRange(r)}
               className={cn(
-                'num rounded-full px-2 py-[3px] text-[11px] font-medium',
+                'num rounded-full px-2 py-1 text-[11px] font-medium [@media(pointer:coarse)]:min-h-[32px] [@media(pointer:coarse)]:min-w-[36px]',
                 r === range ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-muted hover:bg-surface-alt hover:text-ink',
               )}
               aria-current={r === range ? 'true' : undefined}
@@ -363,7 +395,7 @@ export function PriceChart({
       <div className="relative">
         <div
           ref={hostRef}
-          className="chart-host border border-line bg-surface"
+          className="chart-host relative z-0 border border-line bg-surface"
           style={{ height }}
           role="img"
           aria-label={series ? `${instrument?.displaySymbol ?? ''} ${series.range} chart, ${series.bars.length} bars` : `${instrument?.displaySymbol ?? ''} chart`}
@@ -378,12 +410,12 @@ export function PriceChart({
           </div>
         ) : null}
         {!series && loading ? (
-          <div className="absolute inset-0 flex items-center justify-center border border-line bg-surface">
+          <div className="absolute inset-0 z-10 flex items-center justify-center border border-line bg-surface">
             <Spinner label={locale === 'zh' ? '加载历史数据…' : 'Loading history…'} />
           </div>
         ) : null}
         {!series && !loading && error ? (
-          <div className="absolute inset-0 flex items-center justify-center border border-line bg-surface">
+          <div className="absolute inset-0 z-10 flex items-center justify-center border border-line bg-surface">
             <ErrorState
               title={locale === 'zh' ? '历史数据不可用' : 'History unavailable'}
               body={error}
@@ -392,18 +424,53 @@ export function PriceChart({
           </div>
         ) : null}
         {!series && !loading && !error ? (
-          <div className="absolute inset-0 flex items-center justify-center border border-line bg-surface">
+          <div className="absolute inset-0 z-10 flex items-center justify-center border border-line bg-surface">
             <EmptyState
-              title={locale === 'zh' ? '没有可用的历史序列' : 'No historical series available'}
+              title={
+                quoteLive
+                  ? locale === 'zh' ? '没有可用的历史序列' : 'No historical series available'
+                  : locale === 'zh' ? '报价与历史序列均无' : 'No quote, no historical series'
+              }
               body={
-                locale === 'zh'
-                  ? '已连接的数据源未提供该证券的历史数据。TomTrader 不会用模拟数据填补空白。'
-                  : 'The connected providers do not return history for this instrument. TomTrader will not fill the gap with simulated data.'
+                // One instrument, one explanation (device audit vc39: ^RUT printed
+                // 'Yahoo 暂无响应' above the price AND a different history paragraph
+                // in the chart — the same outage dressed as two failures).
+                response?.issue === 'refresh-failed' ? issueNote('refresh-failed', locale)
+                  : quoteLive ? (locale === 'zh'
+                      ? '实时报价正常；该标的的免费历史K线源尚未验证可用，暂不展示历史图。'
+                      : 'Live quotes are working. No verified free history source covers this instrument yet, so no chart is drawn.')
+                  : (locale === 'zh'
+                      ? '这不是第二次故障：没有报价时图表也无从取数，原因见报价上方的那一条说明。'
+                      : 'Not a second failure: without a quote there is nothing to chart — the reason above the price already says why.')
+              }
+              action={
+                response?.availableRange ? (
+                  <span className="flex items-center gap-2">
+                    <Button size="sm" onClick={() => onRange(response.availableRange as BarRange)}>
+                      {locale === 'zh' ? `改用 ${response.availableRange} 查看` : `View ${response.availableRange} instead`}
+                    </Button>
+                    {onRetry ? (
+                      <Button size="sm" variant="ghost" onClick={onRetry}>
+                        {locale === 'zh' ? '重试' : 'Retry'}
+                      </Button>
+                    ) : null}
+                  </span>
+                ) : onRetry ? (
+                  <Button size="sm" onClick={onRetry}>
+                    {locale === 'zh' ? '重试' : 'Retry'}
+                  </Button>
+                ) : undefined
               }
             />
           </div>
         ) : null}
       </div>
+      {series && error && !loading ? (
+        <p role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[var(--t-radius-sm)] border border-[var(--t-down)]/40 bg-[var(--t-down-soft)] px-3 py-1.5 text-[11px] text-[var(--t-down)]">
+          <span>{locale === 'zh' ? '刷新失败，仍显示上一份序列。' : 'Refresh failed, still showing the previous series.'} {error}</span>
+          {onRetry ? <button type="button" onClick={onRetry} className="font-semibold underline">{locale === 'zh' ? '重试' : 'Retry'}</button> : null}
+        </p>
+      ) : null}
       {series ? (
         <p className="text-[10.5px] leading-relaxed text-ink-faint">
           {series.meta.provider} · {tierLabel(locale, series.meta.tier)} · {locale === 'zh' ? '末根' : 'Last bar'} {series.meta.lastBarAt === null ? '—' : formatBarTime(series.meta.lastBarAt, zone, locale, intraday)} · {tZoneNote(locale, zone)} · {series.bars.length} {locale === 'zh' ? '根' : 'bars'} · {tAdjustment(locale, series)}
@@ -453,6 +520,7 @@ function ChartLegend({
   currency: string;
 }) {
   const hovering = legend.time !== undefined;
+  const coarse = useMediaQuery('(pointer: coarse)');
   const shown: { time: number; open?: number; high?: number; low?: number; close?: number; volume?: number | null } = hovering
     ? { ...legend, time: legend.time as number }
     : lastBar ?? { time: 0 };
@@ -486,9 +554,17 @@ function ChartLegend({
           <span className="num text-ink">{value}</span>
         </span>
       ))}
-      {!hovering ? <span className="ml-auto text-[10px] text-ink-faint">{locale === 'zh' ? '悬停查看每根 K 线' : 'hover for a bar'}</span> : null}
+      {!hovering ? <span className="ml-auto text-[10px] text-ink-faint">{coarse ? (locale === 'zh' ? '点按查看每根 K 线' : 'tap for a bar') : (locale === 'zh' ? '悬停查看每根 K 线' : 'hover for a bar')}</span> : null}
     </div>
   );
+}
+
+/** The server's reason for an empty series, in words. */
+function issueNote(issue: string | null, locale: 'en' | 'zh'): string | null {
+  if (!issue) return null;
+  if (issue === 'refresh-failed') return locale === 'zh' ? '刷新失败，本地也没有已存储的序列。' : 'The refresh failed and nothing is stored locally.';
+  if (issue === 'unavailable') return locale === 'zh' ? '已连接的数据源没有返回该证券的历史数据。' : 'No connected provider returned history for this instrument.';
+  return locale === 'zh' ? `原因：${issue}` : `Reason: ${issue}`;
 }
 
 function decimalsFor(bars: Bar[], value?: number): number {

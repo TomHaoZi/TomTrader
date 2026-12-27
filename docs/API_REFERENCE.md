@@ -37,7 +37,11 @@ Local base: `http://localhost:3100/api`. Responses use JSON and no-store. Errors
 - `cancel` — `{ id }` cancels an open limit order and releases its reservation.
 - `reset` — restores the starting virtual balances and clears simulated positions and orders for Tom Account only.
 
-Every fill records the real quote that priced it: provider, venue timestamp, receive time and data-quality label (`fillSource`). Browser mutations reject a foreign Origin like the other user-data routes.
+`place` also accepts `requestId` (16–80 letters, digits, `_` or `-`) and `resetAt` (copy `summary.account.resetAt`, including `null`). When a response is lost, retry the same terms and identifiers to return the original order's current state instead of executing again. Different terms with the same ID return `request-conflict`; an intervening reset returns `account-reset`. A new order needs a new ID. Older clients omitting the ID do not get retry protection. Input validation can reject before a ledger row exists.
+
+`openOrders` is independent of the recent 100-order `orders` window. A visible automatic stream includes working symbols even outside the trading page. This is not an always-on matching service: a price crossing between polls or while the client is closed may be missed. When a covered position lacks a mark, `equityBase`, `positionsBase` and `unrealizedPnlBase` are `null`, not cash-only or zero. Currencies excluded for missing FX are reported separately.
+
+Every fill records the provider, venue timestamp, receive time and data-quality label (`fillSource`). Real mode refuses stale, unavailable or synthetic quotes; a non-stale cached close can price a simulated fill. The separate, explicitly labelled Demo mode uses synthetic quotes only. Browser mutations reject a foreign Origin like the other user-data routes.
 
 ## Providers in `GET /status`
 

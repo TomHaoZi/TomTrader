@@ -1,5 +1,5 @@
 import { ensureBoot } from '@/server/boot';
-import { attach,detach,hubState,subscribe } from '@/server/realtime';
+import { attach,detach,stateFrame,subscribe } from '@/server/realtime';
 import type { SseFrame } from '@/shared/api';
 import type { NextRequest } from 'next/server';
 
@@ -24,11 +24,12 @@ export async function GET(req: NextRequest) {
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (frame: SseFrame) => {
+      const send = (frame: SseFrame): boolean => {
         try {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+          return true;
         } catch {
-          /* the reader is gone */
+          return false; /* the reader is gone */
         }
       };
 
@@ -41,12 +42,14 @@ export async function GET(req: NextRequest) {
       };
 
       cleanup = () => { detach(clientId, send); close(); };
-      attach(clientId, send, close);
-      if (ids.length) subscribe(clientId, ids);
+      const attached = attach(clientId, send, close);
+      // `subscribe` replaces the set, so URL ids have to be merged with the
+      // subscriptions that arrived before this stream did.
+      const wanted = [...new Set([...ids, ...attached.subscribed])];
+      if (wanted.length) subscribe(clientId, wanted);
 
       // Replay what we already hold so the client does not wait a poll cycle.
-      const state = hubState();
-      send({ type: 'state', at: Date.now(), state: { ...state, paused: false } });
+      send(stateFrame());
 
       req.signal.addEventListener('abort', cleanup, { once: true });
       if (req.signal.aborted) cleanup();

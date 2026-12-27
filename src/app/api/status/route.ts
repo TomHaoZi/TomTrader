@@ -3,8 +3,9 @@ import path from 'node:path';
 import { dbPath,recentProviderEvents } from '@/server/db';
 import { CALENDAR_VERSION } from '@/server/holidays';
 import { hubState } from '@/server/realtime';
-import { diagnostics } from '@/server/service';
-import { guarded } from '../_lib';
+import { diagnostics,PROVIDERS,providerConfigured,resetProviderBackoff } from '@/server/service';
+import type { ProviderId } from '@/server/types';
+import { fail,guarded,json } from '../_lib';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,4 +26,20 @@ export async function GET() {
       }),
     'status',
   );
+}
+
+/**
+ * Manual recovery: `POST {op:'retry', provider}` clears that provider's
+ * waiting timers and wakes the pipeline. It changes no history and no other
+ * provider, so an accidental tap costs one vendor round trip.
+ */
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as { op?: unknown; provider?: unknown } | null;
+  if (!body || body.op !== 'retry') return fail('unknown op', 400);
+  const provider = typeof body.provider === 'string' ? body.provider : '';
+  if (!(provider in PROVIDERS)) return fail('unknown provider', 400);
+  // A source without a key (or with the public feeds switched off) has no
+  // waiting state to clear; a retry against it could only fail again.
+  if (!providerConfigured(provider as ProviderId)) return fail('not-configured: this source has no key, or its feed is switched off in settings', 400);
+  return json({ ok: true, provider, ...resetProviderBackoff(provider as ProviderId) });
 }

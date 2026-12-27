@@ -18,6 +18,7 @@ removeFromGroup,
 removeHolding,
 renameGroup,
 reorderGroup,
+reorderPinned,
 setAlertEnabled,
 togglePinned,
 updateAlert,
@@ -69,6 +70,27 @@ describe('watchlist groups', () => {
     expect(listGroups()[0].pinned).toEqual([target]);
     togglePinned(g.id, target);
     expect(listGroups()[0].pinned).toEqual([]);
+  });
+
+  it('reorders pinned rows among themselves and leaves everything else alone', () => {
+    const g = listGroups()[0];
+    const [a, b, c] = g.instrumentIds;
+    togglePinned(g.id, a);
+    togglePinned(g.id, b);
+    togglePinned(g.id, c);
+    // Pinning prepends, so the pinned order is [c, b, a].
+    expect(listGroups()[0].pinned).toEqual([c, b, a]);
+    const membership = [...listGroups()[0].instrumentIds];
+
+    reorderPinned(g.id, [a, 'equity:US:NOT_PINNED', c, b]);
+    const after = listGroups()[0];
+    expect(after.pinned).toEqual([a, c, b]);
+    // Membership and the order of the unpinned rows are untouched.
+    expect(after.instrumentIds).toEqual(membership);
+
+    // A short list is a permutation, not a filter: nothing is dropped.
+    reorderPinned(g.id, [b]);
+    expect(listGroups()[0].pinned).toEqual([b, a, c]);
   });
 
   it('creates, renames and deletes user lists', () => {

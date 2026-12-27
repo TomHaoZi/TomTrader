@@ -1,5 +1,5 @@
 'use client';
-import { StatusDot } from '@/components/ui';
+import { PopoverNote,StatusDot } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import {
 digitDiff,
@@ -12,10 +12,18 @@ formatPercent,
 formatPrice,
 } from '@/lib/format';
 import { useFlashDirection,useNow,usePrevious } from '@/lib/hooks';
-import { assetLabel,marketName,qualityExplain,qualityLabel,stateLabel,tierLabel } from '@/lib/i18n';
+import { assetLabel,marketName,providerName,qualityExplain,qualityLabel,stateLabel,tierLabel } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
 import type { DataQuality,ExchangeCode,Instrument,MarketStatus } from '@/server/types';
 import type { QuoteSnapshot } from '@/shared/api';
+
+/** The badge note runs on a tablet in both languages: a raw `rate-limited`
+ * wire code is telemetry, not copy — users get the word, the raw code stays
+ * inside the trailing technical message. */
+const ISSUE_REASON_LABELS: Record<'en' | 'zh', Record<string, string>> = {
+  en: { 'rate-limited': 'rate-limited (cooling down)', network: 'connection failed', timeout: 'refresh timed out', 'no-key': 'no authorized source' },
+  zh: { 'rate-limited': '数据源限流冷却中', network: '数据源连接失败', timeout: '刷新超时', 'no-key': '未配置授权数据源' },
+};
 import Link from 'next/link';
 import { memo,useMemo } from 'react';
 
@@ -174,11 +182,14 @@ export const QualityBadge = memo(function QualityBadge({
     qualityExplain(locale, quality),
     snapshot?.quote ? `${t('quality.provider')}: ${snapshot.quote.provider}` : null,
     snapshot?.quote ? `${t('quality.tier')}: ${tierLabel(locale, snapshot.quote.tier)}` : null,
+    // A priced row with an issue: the failed source explains why the value is
+    // stale, so the badge carries that sentence rather than a second widget.
+    snapshot?.quote && snapshot.issue ? `${t('quality.issue')}: ${providerName(snapshot.issue.provider)} ${snapshot.issue.reason}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
-  return (
+  const badge = (
     <span
       title={title}
       data-quality={quality}
@@ -196,6 +207,15 @@ export const QualityBadge = memo(function QualityBadge({
       {quality === 'delayed' && snapshot?.quote?.tier === 'unverified' ? (locale === 'zh' ? '延迟未核实' : 'Delay unverified') : qualityLabel(locale, quality)}
     </span>
   );
+  // A priced row with an upstream note: a title is hover-only evidence, and a
+  // tablet has no hover. The note becomes a tap/keyboard disclosure; the row
+  // keeps its height because the trigger sits on a 24px box with negative
+  // margins, and the tap never follows the row's link.
+  const note =
+    snapshot?.quote && snapshot.issue
+      ? `${t('quality.issue')}: ${providerName(snapshot.issue.provider)} · ${ISSUE_REASON_LABELS[locale][snapshot.issue.reason] ?? snapshot.issue.reason} — ${snapshot.issue.message}`
+      : null;
+  return note ? <PopoverNote text={note}>{badge}</PopoverNote> : badge;
 });
 
 const STATE_TONE: Record<MarketStatus['state'], { tone: 'up' | 'down' | 'flat' | 'accent' | 'warn'; pulse: boolean }> = {
@@ -213,7 +233,7 @@ export const StateBadge = memo(function StateBadge({
   showReason = false,
   className,
 }: {
-  status: Pick<MarketStatus, 'state' | 'reason' | 'isHalfDay'> | null | undefined;
+  status: Pick<MarketStatus, 'state' | 'reason' | 'isHalfDay'> & Partial<Pick<MarketStatus, 'nextEventLabel' | 'nextEventLabelZh'>> | null | undefined;
   showReason?: boolean;
   className?: string;
 }) {
@@ -228,9 +248,25 @@ export const StateBadge = memo(function StateBadge({
       <span className={cn('truncate', status.state === 'open' ? 'text-ink-secondary' : 'text-ink-muted')} data-market-state={status.state}>
         {label}
       </span>
+      {/* Closed lanes answer WHEN next: the server ships both languages
+         (today/tomorrow → 今日/明日, the OTC window phrases) and the zh UI
+         must never print the raw English (device acceptance 2026-12-22). */}
+      {status.state !== 'open' && (status as MarketStatus).nextEventLabel ? (
+        <span className="truncate text-ink-faint" data-next-event={(status as MarketStatus).nextEventLabel}>
+          · {(locale === 'zh' ? (status as MarketStatus).nextEventLabelZh ?? (status as MarketStatus).nextEventLabel : (status as MarketStatus).nextEventLabel)}
+        </span>
+      ) : null}
       {/* The reason is only worth printing when it says more than the state does. */}
       {showReason && status.reason && !isBreak && !/^Weekend$/i.test(status.reason) ? (
-        <span className="truncate text-ink-faint" title={status.reason}>· {status.reason}</span>
+        status.reason.length > 24 ? (
+          // Too long for the column and invisible to a finger as a title:
+          // tap or keyboard opens the whole sentence.
+          <PopoverNote text={status.reason}>
+            <span className="truncate text-ink-faint">· {status.reason}</span>
+          </PopoverNote>
+        ) : (
+          <span className="truncate text-ink-faint" title={status.reason}>· {status.reason}</span>
+        )
       ) : null}
       {status.isHalfDay ? <span className="text-[var(--t-warn)]">{t('clock.halfDay')}</span> : null}
     </span>
@@ -258,11 +294,9 @@ export const StampLine = memo(function StampLine({
   const zoneLabel = zone.split('/').pop()?.replace(/_/g, ' ') ?? zone;
 
   if (!quote || now === null) {
-    return (
-      <span className={cn('text-[11px] text-ink-faint', className)}>
-        {quote ? '\u00a0' : t('quality.unavailable')}
-      </span>
-    );
+    // No value means nothing to stamp; printing "unavailable" here as well
+    // doubled the badge the same row already carries.
+    return <span className={cn('text-[11px] text-ink-faint', className)}>{'\u00a0'}</span>;
   }
 
   const source = quote.exchangeTimestamp ? quote.exchangeTimestamp * 1000 : null;
@@ -357,6 +391,19 @@ export function displayName(instrument: Instrument, locale: 'en' | 'zh'): string
  * The overview board row: name, price, change, trend, venue state and both
  * timestamps, in one dense line with no card chrome.
  */
+type Translate = ReturnType<typeof useI18n>['t'];
+
+/**
+ * One sentence for why a row has no value. The quality badge and the stamp
+ * line only repeat this next to it, so a row that shows this shows neither.
+ */
+export function missingQuoteLabel(t: Translate, issue: NonNullable<QuoteSnapshot['issue']>): string {
+  if (issue.reason === 'no-provider' || issue.reason === 'no-key') return t('quote.noProvider');
+  if (issue.reason === 'backpressure') return t('quote.queued');
+  if (issue.reason === 'timeout') return t('quote.timeout');
+  return t('quote.noAnswer', { providers: issue.provider.split(',').map(providerName).join(', ') });
+}
+
 export const QuoteBoardRow = memo(function QuoteBoardRow({
   snapshot,
   hideStateIf,
@@ -370,9 +417,13 @@ export const QuoteBoardRow = memo(function QuoteBoardRow({
    */
   hideStateIf?: MarketStatus['state'];
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const dir = directionOf(snapshot.quote);
   const unavailable = !snapshot.quote;
+  // A row with no value says why, in the row: a tooltip is invisible to a
+  // finger, and "unavailable" alone does not say whether anything covers it.
+  const issue = unavailable ? snapshot.issue ?? null : null;
+  const missing = issue ? missingQuoteLabel(t, issue) : null;
   return (
     <div
       data-index-card={snapshot.instrument.id}
@@ -391,6 +442,11 @@ export const QuoteBoardRow = memo(function QuoteBoardRow({
         <span className="num truncate text-[10.5px] uppercase tracking-[0.03em] text-ink-faint">
           {snapshot.instrument.displaySymbol}
         </span>
+        {missing ? (
+          <span className="truncate text-[10.5px] text-ink-faint" title={issue?.message}>
+            {missing}
+          </span>
+        ) : null}
       </div>
       <div className="hidden justify-end sm:flex">
         <Sparkline values={snapshot.sparkline} direction={dir} width={72} height={22} />
@@ -409,8 +465,10 @@ export const QuoteBoardRow = memo(function QuoteBoardRow({
           <StateBadge status={snapshot.status} showReason className="min-w-0" />
         )}
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:flex-nowrap sm:gap-2">
-          <QualityBadge snapshot={snapshot} />
-          <StampLine snapshot={snapshot} exchange={snapshot.instrument.exchange} className="w-full justify-end sm:w-auto" />
+          {/* One row, one status: the name block has already explained the
+              missing value, and the stamp line has nothing to stamp. */}
+          {missing ? null : <QualityBadge snapshot={snapshot} />}
+          {snapshot.quote ? <StampLine snapshot={snapshot} exchange={snapshot.instrument.exchange} className="w-full justify-end sm:w-auto" /> : null}
         </div>
       </div>
     </div>

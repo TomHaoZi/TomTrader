@@ -1,7 +1,8 @@
 'use client';
+import { onWake, PollBackoff } from '@/lib/pollBackoff';
 import { create } from 'zustand';
 import type { PriceAlert } from '../server/types';
-import type { QuoteSnapshot,SseFrame } from '../shared/api';
+import type { QuoteSnapshot,SseFrame,SourceHealth } from '../shared/api';
 
 /**
  * The live quote pipeline on the client side.
@@ -29,6 +30,8 @@ interface LiveState {
   lastError: string | null;
   attempt: number;
   alerts: { alertId: string; instrumentId: string; name: string; detail: string; price: number }[];
+  /** Provider health from the latest state frame; null until one has arrived. */
+  sources: SourceHealth[] | null;
   /** instrumentId -> number of mounted consumers */
   refs: Map<string, number>;
   init: () => void;
@@ -41,7 +44,10 @@ let clientId = '';
 let source: EventSource | null = null;
 let watchdog: ReturnType<typeof setInterval> | null = null;
 let backoffTimer: ReturnType<typeof setTimeout> | null = null;
-let slowTimer: ReturnType<typeof setInterval> | null = null;
+let slowTimer: ReturnType<typeof setTimeout> | null = null;
+const SLOW_POLL_BASE_MS = 60_000;
+let slowWakeOff: (() => void) | null = null;
+const slowBackoff = new PollBackoff(SLOW_POLL_BASE_MS);
 let policy: 'auto' | 'slow' | 'off' = 'auto';
 let booted = false;
 let pendingFlush: ReturnType<typeof setTimeout> | null = null;
@@ -56,6 +62,7 @@ export const useLive = create<LiveState>((set, get) => ({
   lastError: null,
   attempt: 0,
   alerts: [],
+  sources: null,
   refs: new Map(),
 
   primeSnapshots: (snapshots) =>
@@ -118,8 +125,12 @@ export const useLive = create<LiveState>((set, get) => ({
     if (backoffTimer) clearTimeout(backoffTimer);
     backoffTimer = null;
     if (slowTimer) {
-      clearInterval(slowTimer);
+      clearTimeout(slowTimer);
       slowTimer = null;
+    }
+    if (slowWakeOff) {
+      slowWakeOff();
+      slowWakeOff = null;
     }
     if (source) {
       source.close();
@@ -165,14 +176,31 @@ function flushSubscriptions(): void {
   // set, so every millisecond here is first-frame latency.
   pendingFlush = setTimeout(() => {
     pendingFlush = null;
-    const ids = activeIds();
-    if (policy !== 'auto' || !canRefresh()) return;
-    void fetch('/api/stream/state', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client: clientId, ids }),
-    }).catch(() => undefined);
+    postSubscriptions(0);
   }, 40);
+}
+
+/**
+ * One subscription POST per change — and a few more if the server refuses it.
+ * A restore swap answers 503 while the handle is closed, and a tablet tunnel
+ * drops requests outright; silently losing this POST would leave the hub
+ * polling the previous page's symbols until the next navigation.
+ */
+function postSubscriptions(attempt: number): void {
+  const ids = activeIds();
+  if (policy !== 'auto' || !canRefresh()) return;
+  void fetch('/api/stream/state', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client: clientId, ids }),
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    })
+    .catch(() => {
+      if (attempt >= 3 || typeof window === 'undefined') return;
+      setTimeout(() => postSubscriptions(attempt + 1), 2_000 * (attempt + 1));
+    });
 }
 
 /**
@@ -265,6 +293,9 @@ function connect(): void {
     if (source !== stream) return;
     useLive.setState({ connection: 'open', attempt: 0, lastError: null, lastFrameAt: Date.now() });
     startWatchdog();
+    // A subscription POST that lost the race with this stream, or failed while
+    // it was down, must not leave the server polling the wrong set.
+    flushSubscriptions();
   };
 
   source.onmessage = (event) => {
@@ -282,8 +313,9 @@ function connect(): void {
       useLive.setState((state) => ({ alerts: [...frame.alerts!, ...state.alerts].slice(0, 40) }));
       void showNotification(frame.alerts);
     } else if (frame.type === 'state' && frame.state) {
-      // Server-side pause is advisory; the client keeps its own state.
-      void frame.state;
+      // Server-side pause is advisory; the client keeps its own state. Provider
+      // health is not: it is what a page counts as "responding".
+      if (frame.state.sources) useLive.setState({ sources: frame.state.sources });
     }
   };
 
@@ -337,9 +369,9 @@ function attachVisibility(): void {
     stopWatchdog();
     if (backoffTimer) clearTimeout(backoffTimer);
     backoffTimer = null;
-    if (slowTimer) clearInterval(slowTimer);
+    if (slowTimer) clearTimeout(slowTimer);
     slowTimer = null;
-    useLive.setState({ connection: policy === 'off' || document.hidden ? 'paused' : 'offline' });
+    useLive.setState({ connection: policy === 'off' || document.hidden || suspended ? 'paused' : 'offline' });
   };
   const resume = () => {
     pause();
@@ -356,6 +388,11 @@ function attachVisibility(): void {
     if (document.hidden) pause();
     else resume();
   });
+  // A page restored from the back/forward cache keeps its JS state while its
+  // EventSource is already dead, and `visibilitychange` does not always fire.
+  window.addEventListener('pageshow', (event) => {
+    if ((event as PageTransitionEvent).persisted) resume();
+  });
 }
 
 /** REST catch-up used after a background tab returns, and by the slow policy. */
@@ -370,12 +407,14 @@ async function catchUp(): Promise<void> {
   const timer = setTimeout(() => ac.abort(), 20_000);
   try {
     const res = await fetch(`/api/quotes?ids=${encodeURIComponent(ids.join(','))}`, { cache: 'no-store', signal: ac.signal });
-    if (!res.ok) { slowPollState(generation, `HTTP ${res.status} refreshing quotes`); return; }
+    if (!res.ok) { slowBackoff.feedback(res.status); slowPollState(generation, `HTTP ${res.status} refreshing quotes`); return; }
     const data = (await res.json()) as { snapshots: QuoteSnapshot[] };
     if (generation !== catchUpGeneration || !canRefresh()) return;
     useLive.getState().primeSnapshots(data.snapshots ?? []);
+    slowBackoff.feedback(200);
     slowPollState(generation, null);
   } catch {
+    slowBackoff.feedback(null); // aborts and network drops are offline signals
     slowPollState(generation, 'quote refresh failed');
     /* the stream or next bounded poll will retry when connectivity returns */
   } finally {
@@ -390,14 +429,35 @@ function slowPollState(generation: number, error: string | null): void {
 }
 
 function startSlowPoll(): void {
-  if (slowTimer) clearInterval(slowTimer);
+  if (slowTimer) clearTimeout(slowTimer);
   if (!canRefresh()) {
     useLive.setState({ connection: document.hidden ? 'paused' : 'offline' });
     return;
   }
   useLive.setState({ connection: 'connecting' });
   void catchUp();
-  slowTimer = setInterval(() => { if (canRefresh()) void catchUp(); }, 60_000);
+  // Status-aware cadence (vc31): hostile rounds (429/503/offline) double the
+  // wait to a 8× cap; a healthy catch-up resets it. Self-rescheduling timeout
+  // instead of a fixed interval so the delay can move.
+  const loop = () => {
+    slowTimer = setTimeout(() => {
+      slowTimer = null;
+      if (canRefresh()) void catchUp().then(schedule);
+      else schedule();
+    }, slowBackoff.delayMs);
+  };
+  const schedule = () => {
+    if (policy !== 'slow') return;
+    loop();
+  };
+  slowBackoff.reset();
+  const wake = onWake(() => {
+    slowBackoff.reset();
+    if (canRefresh()) void catchUp();
+  });
+  const previousStop = slowWakeOff;
+  slowWakeOff = () => { previousStop?.(); wake(); };
+  schedule();
 }
 
 async function showNotification(alerts: SseFrame['alerts']): Promise<void> {

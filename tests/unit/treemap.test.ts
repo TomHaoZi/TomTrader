@@ -2,7 +2,7 @@ import { __internals } from '@/components/charts/Treemap';
 import type { HeatmapCell } from '@/shared/api';
 import { describe,expect,it } from 'vitest';
 
-const { squarify, layoutHeatmap, quantile } = __internals;
+const { squarify, layoutHeatmap, quantile, isLargeTile } = __internals;
 
 function cell(symbol: string, pct: number, weight: number, source: 'market-cap' | 'equal' = 'market-cap', sector = 'Technology'): HeatmapCell {
   return {
@@ -21,6 +21,15 @@ function cell(symbol: string, pct: number, weight: number, source: 'market-cap' 
 }
 
 const RECT = { x: 0, y: 0, w: 800, h: 400 };
+
+describe('touch targets', () => {
+  it('treats only a tile a finger can hit on purpose as large', () => {
+    expect(isLargeTile(120, 80)).toBe(true);
+    expect(isLargeTile(72, 48)).toBe(true);
+    expect(isLargeTile(60, 80)).toBe(false);
+    expect(isLargeTile(120, 40)).toBe(false);
+  });
+});
 
 describe('squarified treemap', () => {
   it('fills the container exactly', () => {

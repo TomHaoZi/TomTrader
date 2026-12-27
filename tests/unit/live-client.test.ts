@@ -57,6 +57,25 @@ describe('client quote lifecycle (synthetic transport fixtures)', () => {
     expect(StreamFixture.opened).toHaveLength(1);
   });
 
+  it('retries a subscription POST that a restore swap refused', async () => {
+    const { useLive } = await import('@/stores/live');
+    useLive.getState().init();
+    // The first POST lands inside the swap window and is refused 503; the
+    // retry must reach the server, or the hub keeps polling the old page's
+    // symbols until the next navigation.
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({ ok: false, status: 503 } as Response)
+      .mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
+    useLive.getState().interest(['equity:US:AAPL']);
+    await vi.advanceTimersByTimeAsync(100); // the 40ms coalescing window
+    const posts = () => vi.mocked(fetch).mock.calls.filter((c) => String(c[0]) === '/api/stream/state').length;
+    expect(posts()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2_200); // first retry at ~2s
+    expect(posts()).toBe(2);
+    await vi.advanceTimersByTimeAsync(4_500); // the second call succeeded; no further retries
+    expect(posts()).toBe(2);
+  });
+
   it('prevents older HTTP snapshots from overwriting newer stream quotes or removing sparklines', async () => {
     const { useLive } = await import('@/stores/live');
     useLive.getState().init();
@@ -144,5 +163,41 @@ describe('client quote lifecycle (synthetic transport fixtures)', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(useLive.getState().connection).toBe('open');
     expect(useLive.getState().lastError).toBeNull();
+  });
+
+  it('re-sends the current subscriptions when a stream opens', async () => {
+    const { useLive } = await import('@/stores/live');
+    useLive.getState().init();
+    useLive.getState().interest(['equity:US:AAPL']);
+    await vi.advanceTimersByTimeAsync(50);
+    const statePosts = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/stream/state');
+    expect(statePosts()).toHaveLength(1);
+    // The subscription POST and the stream attach are separate requests: one
+    // that lost that race, or failed while the stream was down, is retried here.
+    StreamFixture.opened[0].onopen?.();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(statePosts()).toHaveLength(2);
+    expect(JSON.parse(String(statePosts()[1][1]?.body))).toMatchObject({ ids: ['equity:US:AAPL'] });
+  });
+
+  it('reports a suspended tab as paused and rebuilds a stream restored from bfcache', async () => {
+    const { useLive } = await import('@/stores/live');
+    useLive.getState().init();
+    const first = StreamFixture.opened[0];
+    first.onopen?.();
+    windowFixture.dispatchEvent(new Event('tomtrader:suspend'));
+    expect(useLive.getState().connection).toBe('paused');
+    expect(first.closed).toBe(true);
+    windowFixture.dispatchEvent(new Event('tomtrader:resume'));
+    expect(StreamFixture.opened).toHaveLength(2);
+    const second = StreamFixture.opened[1];
+    second.onopen?.();
+    windowFixture.dispatchEvent(new Event('pageshow'));
+    expect(StreamFixture.opened).toHaveLength(2);
+    const restored = new Event('pageshow');
+    Object.defineProperty(restored, 'persisted', { value: true });
+    windowFixture.dispatchEvent(restored);
+    expect(StreamFixture.opened).toHaveLength(3);
+    expect(second.closed).toBe(true);
   });
 });

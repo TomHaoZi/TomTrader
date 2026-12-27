@@ -14,7 +14,11 @@ export async function GET(req: NextRequest) {
     if (!instrument) {
       return { error: 'unknown-instrument', id, httpStatus: 404 };
     }
-    const [snapshot] = await getSnapshots([instrument.id], { mode: 'await' });
+    // Bounded wait (vc48): a cold vendor round used to hold the whole detail
+    // route for seconds (SAP 2963 ms, Ping An 3957 ms on the tablet). 1.5 s of
+    // await — beyond that the page paints with the issue line and the live
+    // layer fills the numbers in, exactly as it does on every other panel.
+    const [snapshot] = await getSnapshots([instrument.id], { mode: 'await', deadlineMs: 1_500 });
     const { meta, issue } = await getMetadata(instrument.id, { mode: 'stale' });
     // "Same market" means comparable securities: for a stock, other stocks of
     // that market — not its FX pairs or futures, which share the market code.

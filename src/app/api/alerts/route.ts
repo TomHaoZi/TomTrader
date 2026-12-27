@@ -81,6 +81,12 @@ function checkCondition(c: PriceAlert['condition'] | undefined): string | null {
     return '52-week conditions need a fundamentals provider that is not connected';
   }
   if (!['price-above', 'price-below', 'change-percent-above', 'change-percent-below'].includes(c.type)) return 'unknown alert condition';
-  if (!Number.isFinite((c as { threshold: number }).threshold)) return 'threshold must be a number';
+  const threshold = (c as { threshold: number }).threshold;
+  if (!Number.isFinite(threshold)) return 'threshold must be a number';
+  // A price level at or below zero can never be crossed honestly, and the
+  // percent conditions store a magnitude, so a negative one is always a bug.
+  if (c.type === 'price-above' || c.type === 'price-below') {
+    if (threshold <= 0) return 'threshold must be greater than zero';
+  } else if (threshold < 0) return 'threshold must not be negative';
   return null;
 }

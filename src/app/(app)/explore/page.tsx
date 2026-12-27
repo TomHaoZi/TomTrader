@@ -1,8 +1,9 @@
 'use client';
 import { Block,Page } from '@/components/Page';
 import { ChangeText,PriceText,StateBadge,displayName } from '@/components/quote';
-import { ErrorState,Segmented,Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
+import { ErrorState,Segmented,Skeleton } from '@/components/ui';
+import { api , ApiError } from '@/lib/api';
+import { apiErrorText } from '@/lib/apiError';
 import { marketName } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
 import { useAsync } from '@/lib/useAsync';
@@ -24,8 +25,13 @@ export default function ExplorePage() {
   const [asset, setAsset] = useState<'all' | 'index' | 'equity' | 'etf' | 'commodity' | 'currency'>('all');
   const [query, setQuery] = useState('');
 
+  // A failed request must show the error and a retry, not an empty block.
   const movers = useAsync(
-    useCallback(async () => (await api.movers(pool)).data as MoversResponse | null, [pool]),
+    useCallback(async () => {
+      const res = await api.movers(pool);
+      if (res.error) throw new ApiError(res.error, res.status);
+      return res.data as MoversResponse | null;
+    }, [pool]),
     [pool],
   );
 
@@ -52,6 +58,7 @@ export default function ExplorePage() {
       actions={
         <Segmented
           size="sm"
+          ariaLabel={t('common.type')}
           value={asset}
           onChange={setAsset}
           options={[
@@ -68,6 +75,7 @@ export default function ExplorePage() {
       <Block title={t('overview.movers')} right={
         <Segmented
           size="sm"
+          ariaLabel={t('common.market')}
           value={pool}
           onChange={setPool}
           options={[
@@ -79,9 +87,15 @@ export default function ExplorePage() {
           ]}
         />
       }>
-        {movers.loading && !movers.data ? <div className="p-3"><Spinner /></div> : null}
-        {movers.error ? <div className="p-3"><ErrorState title={movers.error} onRetry={movers.reload} /></div> : null}
+        {movers.loading && !movers.data ? <div className="grid gap-0 md:grid-cols-3"><Skeleton rows={4} className="md:border-r md:first:border-r-0" /><Skeleton rows={4} className="hidden md:block md:border-r" /><Skeleton rows={4} className="hidden md:block" /></div> : null}
+        {movers.error ? <div className="p-3"><ErrorState title={apiErrorText(movers.status, locale)} body={movers.error} onRetry={movers.reload} /></div> : null}
         {movers.data ? (
+          <>
+          {movers.data.coverage && movers.data.coverage.withData < movers.data.coverage.requested ? (
+            <p data-movers-coverage className="border-b border-line px-3 py-1.5 text-[10.5px] text-ink-faint">
+              {locale === 'zh' ? movers.data.coverage.noteZh : movers.data.coverage.note}
+            </p>
+          ) : null}
           <div className="grid gap-0 md:grid-cols-3">
             {([
               [t('overview.moversGainers'), movers.data.gainers],
@@ -96,6 +110,7 @@ export default function ExplorePage() {
               </div>
             ))}
           </div>
+          </>
         ) : null}
       </Block>
 
@@ -112,7 +127,7 @@ export default function ExplorePage() {
         flush
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-[12px]">
+          <table data-testid="explore-table" className="stack-narrow w-full min-[920px]:min-w-[760px] border-collapse text-[12px]">
             <thead>
               <tr className="border-b border-line text-left text-[10px] uppercase tracking-[0.06em] text-ink-faint">
                 <th className="px-3 py-2 font-medium">{t('common.symbol')}</th>
@@ -162,12 +177,12 @@ export default function ExplorePage() {
 function MoverRow({ snapshot }: { snapshot: QuoteSnapshot }) {
   const { locale } = useI18n();
   return (
-    <div className="flex items-center justify-between gap-2 py-[3px]">
+    <div data-testid="mover-row" className="flex items-center justify-between gap-2 py-[3px]">
       <Link href={`/stocks/${encodeURIComponent(snapshot.instrument.id)}`} className="min-w-0 flex-1 truncate text-[11.5px] text-ink-secondary no-underline hover:text-accent">
         {displayName(snapshot.instrument, locale)}
       </Link>
-      <span className="w-[58px] text-right"><PriceText snapshot={snapshot} size="sm" /></span>
-      <span className="w-[58px] text-right"><ChangeText snapshot={snapshot} size="sm" showGlyph={false} /></span>
+      <span data-testid="mover-price" className="min-w-[58px] shrink-0 whitespace-nowrap text-right"><PriceText snapshot={snapshot} size="sm" /></span>
+      <span data-testid="mover-change" className="min-w-[58px] shrink-0 whitespace-nowrap text-right"><ChangeText snapshot={snapshot} size="sm" showGlyph={false} /></span>
     </div>
   );
 }

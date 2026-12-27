@@ -81,11 +81,19 @@ export async function getFxRates(): Promise<CapabilityResult<FxRate>> {
     }
   }
 
-  // Fallback: daily reference table.
+  // Fallback: daily reference table. China-mainland networks cannot reach
+  // open.er-api.com at all (vc51 device log spam: `FX sources unavailable`
+  // on every poll). One failure now parks the fallback for 15 minutes —
+  // no retry storm, one clear event, and the cache/last-good layer serves
+  // meanwhile; nothing is ever invented.
+  if (Date.now() < erApiHeldOffUntil) {
+    return err('network', `FX sources unavailable (yahoo partial; er-api held off for ${Math.ceil((erApiHeldOffUntil - Date.now()) / 60_000)} min after repeated failures)`);
+  }
   const res = await fetchJson<ErApiResponse>('https://open.er-api.com/v6/latest/USD', { retries: 2, timeoutMs: 12_000 });
   if (!res.ok) {
+    erApiHeldOffUntil = Date.now() + 15 * 60_000;
     return err(
-      res.error.kind === 'rate-limit' ? 'rate-limited' : 'network',
+      res.error.local ? 'backpressure' : res.error.kind === 'rate-limit' ? 'rate-limited' : 'network',
       `FX sources unavailable (yahoo: ${quotesResult.ok ? 'partial' : 'failed'}; er-api: ${res.error.message})`,
       res.error.retryAfterMs,
     );
@@ -106,6 +114,8 @@ export async function getFxRates(): Promise<CapabilityResult<FxRate>> {
     provider: 'fx-open.er-api',
   });
 }
+
+let erApiHeldOffUntil = 0;
 
 interface ErApiResponse {
   result: string;

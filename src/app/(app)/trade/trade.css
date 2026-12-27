@@ -1,0 +1,107 @@
+/* Measure the space left by the two independently collapsible rails. */
+[data-testid='trade-page'] { container: desk / inline-size; }
+.trade-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.trade-account, .trade-wallets { grid-column: 1 / -1; }
+.trade-ledger { container: ledger / inline-size; }
+.trade-wallets { container: wallets / inline-size; }
+.trade-valuation, .trade-metrics {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+}
+.trade-valuation { grid-template-columns: minmax(0, 1fr); }
+.trade-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trade-account .num, .trade-ticket dd { overflow-wrap: anywhere; }
+.trade-desk .tt-card { border-radius: 11px; box-shadow: none; }
+.trade-desk .section-title { font-size: 14px; }
+.trade-ticket .tt-card { border-top: 3px solid var(--t-accent); }
+.trade-ticket form { scroll-margin-block: 12px; }
+.trade-ticket button:disabled, .trade-ledger button:disabled { cursor: not-allowed; }
+.trade-ticket input { min-width: 0; width: 100%; font-size: 16px; }
+.trade-ticket [aria-pressed], .trade-ticket [type='submit'] { min-height: 40px; }
+.trade-ticket [aria-pressed='true'], .trade-ticket [type='submit'] {
+  color: var(--t-ink-inverse);
+  background-color: var(--t-up-strong);
+}
+.trade-ticket [data-testid='paper-sell'][aria-pressed='true'],
+.trade-ticket:has([data-testid='paper-sell'][aria-pressed='true']) [type='submit'] {
+  background-color: var(--t-down-strong);
+}
+.trade-ticket fieldset:disabled { opacity: .65; }
+.trade-ticket [data-testid='paper-change'], .trade-ledger button { min-height: 32px; }
+.trade-table { font-variant-numeric: tabular-nums; }
+.trade-table th { white-space: nowrap; letter-spacing: normal; text-transform: none; font-size: 11.5px; color: var(--t-ink-muted); }
+.trade-table td { overflow-wrap: anywhere; }
+.trade-table th, .trade-table td { padding-inline: 10px; }
+.trade-table td:first-child, .trade-table th:first-child { padding-left: 16px; }
+.trade-table td:last-child, .trade-table th:last-child { padding-right: 16px; }
+.trade-table td:has(button) { white-space: nowrap; }
+@container desk (min-width: 780px) {
+  .trade-desk { grid-template-columns: minmax(0, 1fr) clamp(320px, 38%, 390px); }
+  .trade-ticket { grid-column: 2; grid-row: 2; }
+  .trade-ledger { grid-column: 1; grid-row: 2; }
+  .trade-valuation { grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr); }
+  .trade-metrics { border-left: 1px solid var(--t-line); padding-left: 20px; }
+  .trade-wallets { display: grid; grid-template-columns: 1.6fr 1fr; align-items: start; }
+}
+@container desk (min-width: 960px) {
+  .trade-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container desk (max-width: 779px) {
+  .trade-ticket { grid-row: 2; }
+  .trade-account [data-testid='paper-equity'] { font-size: 26px; }
+  .trade-metrics { border-top: 1px solid var(--t-line); padding-top: 10px; gap: 8px; }
+}
+@container desk (min-width: 570px) and (max-width: 779px) {
+  .trade-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* Narrow ledgers retain field names. Actions are in the header of each
+   row, not beyond the right edge of a horizontally scrolling table. */
+@container ledger (max-width: 799px) {
+  .trade-table, .trade-table tbody { display: block; width: 100%; }
+  .trade-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .trade-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px 12px;
+    border-top: 1px solid var(--t-line-faint);
+    border-bottom: 0;
+    padding: 12px 16px;
+  }
+  .trade-table td, .trade-table td:first-child, .trade-table td:last-child {
+    min-width: 0; max-width: none; padding: 0; text-align: left; white-space: normal;
+  }
+  .trade-table td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 2px;
+    color: var(--t-ink-muted); font: 500 11px/1.4 var(--font-sans);
+  }
+  .trade-table td:not([data-label]):not(:has(button)) { grid-row: 1; grid-column: 1 / -2; }
+  .trade-table tr td:has(button) { grid-row: 1; grid-column: -2 / -1; text-align: right; }
+  .trade-table td:has(button) button { min-width: 64px; background: var(--t-surface-alt); }
+  .trade-table [data-testid='paper-position-trade'] { color: var(--t-down-strong); background: var(--t-down-soft); border-color: transparent; }
+  .trade-table[data-testid='paper-orders'] td:first-child { grid-column: -2 / -1; grid-row: 1; text-align: right; }
+}
+@container ledger (max-width: 409px) {
+  .trade-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container wallets (max-width: 479px) {
+  .trade-table, .trade-table tbody { display: block; width: 100%; }
+  .trade-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .trade-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 16px; }
+  .trade-table tbody tr td { padding: 0; text-align: left; }
+  .trade-table td[data-label]::before { display: block; content: attr(data-label); color: var(--t-ink-muted); font-size: 11px; }
+}
+@media (pointer: coarse) {
+  .trade-ticket button:not([role='radio']), .trade-ledger button { min-height: 40px; }
+}
+@media (min-height: 865px) {
+  @container desk (min-width: 780px) {
+    .trade-ticket { position: sticky; top: 12px; }
+  }
+}

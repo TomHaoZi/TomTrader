@@ -35,6 +35,9 @@ export type HttpError = {
   message: string;
   retryAfterMs?: number;
   attempts: number;
+  /** OUR OWN lane timed out (queue deadline / our cooling math) — the vendor
+   *  never said anything. Must not escalate into provider-wide cooldowns. */
+  local?: boolean;
 };
 
 export type HttpResult = { ok: true; res: HttpOk } | { ok: false; error: HttpError };
@@ -68,8 +71,11 @@ const POLICIES: Record<string, HostPolicy> = {
   'finance.yahoo.com': { maxConcurrent: 2, minIntervalMs: 400, penaltyBaseMs: 4_000 },
   // Eastmoney's public web endpoints tolerate a batch every request; we keep
   // them serial and spaced so we never look like a scraper.
-  'push2.eastmoney.com': { maxConcurrent: 1, minIntervalMs: 1_000, penaltyBaseMs: 30_000 },
-  'push2his.eastmoney.com': { maxConcurrent: 1, minIntervalMs: 1_000, penaltyBaseMs: 30_000 },
+  // vc49: batch calls are one request for dozens of symbols, and seven cold
+  // details × 1 s spacing guaranteed queue deaths that used to lock the whole
+  // provider. Two lanes at 500 ms stays polite (≈4 req/s) and survivable.
+  'push2.eastmoney.com': { maxConcurrent: 2, minIntervalMs: 500, penaltyBaseMs: 30_000 },
+  'push2his.eastmoney.com': { maxConcurrent: 2, minIntervalMs: 500, penaltyBaseMs: 30_000 },
   'open.er-api.com': { maxConcurrent: 1, minIntervalMs: 200, penaltyBaseMs: 5_000 },
   'fc.yahoo.com': { maxConcurrent: 1, minIntervalMs: 1_000, penaltyBaseMs: 3_000, penaltyCapMs: 8_000 },
   'web.ifzq.gtimg.cn': { maxConcurrent: 1, minIntervalMs: 1_000, penaltyBaseMs: 30_000 },
@@ -176,6 +182,25 @@ function penalise(host: string, retryAfterMs: number | undefined): number {
   return capped;
 }
 
+/**
+ * Lift the waiting penalty on matching hosts: the next calls go through at the
+ * normal pace and queued waiters wake now. This is the manual "retry" path —
+ * the reader asserts the vendor recovered; a fresh failure re-arms the backoff
+ * immediately, so clearing an unhealed host costs one request, not safety.
+ */
+export function clearHostPenalties(match: (host: string) => boolean): number {
+  let cleared = 0;
+  const now = Date.now();
+  for (const [host, s] of hostStates) {
+    if (!match(host)) continue;
+    if (s.penaltyUntil > now || s.consecutivePenalties > 0) cleared++;
+    s.penaltyUntil = 0;
+    s.consecutivePenalties = 0;
+    drainHost(host);
+  }
+  return cleared;
+}
+
 export function hostHealthSnapshot(): Record<string, { running: number; queued: number; coolingDownMs: number }> {
   const out: Record<string, { running: number; queued: number; coolingDownMs: number }> = {};
   const now = Date.now();
@@ -260,7 +285,7 @@ export async function raw(url: string, opts: HttpOptions = {}): Promise<RawResul
     try {
       await acquire(host, opts.priority === true, timeoutMs);
     } catch (e) {
-      if (e instanceof CooldownError) return { ok: false, error: { kind: e.waitMs > 0 ? 'rate-limit' : 'timeout', message: e.waitMs > 0 ? `${host} is cooling down` : `${host} request queue exceeded its deadline`, retryAfterMs: e.waitMs, attempts: attempt } };
+      if (e instanceof CooldownError) return { ok: false, error: { kind: e.waitMs > 0 ? 'rate-limit' : 'timeout', message: e.waitMs > 0 ? `${host} is cooling down` : `${host} request queue exceeded its deadline`, retryAfterMs: e.waitMs, attempts: attempt, local: true } };
       throw e;
     }
     const ac = new AbortController();
@@ -309,7 +334,7 @@ async function run(url: string, host: string, opts: HttpOptions): Promise<HttpRe
       await acquire(host, opts.priority === true, timeoutMs);
     } catch (e) {
       if (e instanceof CooldownError) {
-        return { ok: false, error: { kind: e.waitMs > 0 ? 'rate-limit' : 'timeout', message: e.waitMs > 0 ? `${host} is cooling down` : `${host} request queue exceeded its deadline`, retryAfterMs: e.waitMs, attempts: attempt } };
+        return { ok: false, error: { kind: e.waitMs > 0 ? 'rate-limit' : 'timeout', message: e.waitMs > 0 ? `${host} is cooling down` : `${host} request queue exceeded its deadline`, retryAfterMs: e.waitMs, attempts: attempt, local: true } };
       }
       throw e;
     }

@@ -75,6 +75,8 @@ test.describe('search and detail', () => {
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 10_000 });
+    // A desktop keyboard gets the legend the tablet is not shown.
+    await expect(dialog.getByText('to select')).toBeVisible();
     await dialog.locator('input').fill('AAPL');
 
     const firstRow = dialog.locator('[data-search-row]').first();
@@ -140,7 +142,17 @@ test.describe('watchlist', () => {
     await page.reload();
     await expect(page.locator('[data-testid="watchlist-table"]')).toContainText('NVDA', { timeout: 45_000 });
 
-    await table.locator('tbody tr').filter({ hasText: 'NVDA' }).getByRole('button', { name: /Remove from list/i }).click();
+    // Removing a symbol cannot be undone from the row, so it asks first.
+    const nvda = table.locator('tbody tr').filter({ hasText: 'NVDA' });
+    await nvda.getByRole('button', { name: /Remove from list/i }).click();
+    let dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Remove NVDA from this list?');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(table).toContainText('NVDA');
+
+    await nvda.getByRole('button', { name: /Remove from list/i }).click();
+    dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Remove from list', exact: true }).click();
     await expect(page.locator('[data-testid="watchlist-table"]')).not.toContainText('NVDA', { timeout: 30_000 });
   });
 
@@ -152,10 +164,13 @@ test.describe('watchlist', () => {
     await modal.getByRole('button', { name: /Save/i }).click();
     await expect(page.locator('main').getByRole('button', { name: /Semis/ })).toBeVisible({ timeout: 20_000 });
     await page.locator('main').getByRole('button', { name: /Semis/ }).click();
-    await expect(page.locator('main').getByText(/This list is empty/i)).toBeVisible();
-    // clean up (the confirm handler must exist before the click)
-    page.once('dialog', (d) => void d.accept());
+    await expect(page.locator('main').getByText(/This list is empty\. Use (⌘|Ctrl\+)K to search for a symbol\./)).toBeVisible();
+    // Every call site interpolates the modifier — a literal placeholder on the
+    // screen means one of them forgot the variable.
+    await expect(page.getByText('{mod}')).toHaveCount(0);
+    // clean up
     await page.getByRole('button', { name: /Delete list/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.locator('main').getByRole('button', { name: /Semis/ })).toHaveCount(0, { timeout: 20_000 });
   });
 });
@@ -195,6 +210,65 @@ test.describe('personalisation', () => {
     await expect(page.getByText(/Declared tier/i).first()).toBeVisible();
     await expect(page.getByText(/documented|undocumented/i).first()).toBeVisible();
   });
+
+  test('the provider panel counts cooldowns down and a retry clears them', async ({ page }) => {
+    // The tablet's real state at one moment: Eastmoney has answered before and
+    // now sits in a 240s vendor cooldown; Yahoo is failing outright; Tencent
+    // is healthy. The panel must age the countdown against its own snapshot
+    // and offer one honest way out.
+    const at = Date.now();
+    const source = (provider: string, label: string, over: Record<string, unknown> = {}) => ({
+      provider, label, ok: true, lastAttemptAt: at - 30_000, lastSuccessAt: at - 60_000, lastError: null, consecutiveErrors: 0, cooldownMs: 0, tier: 'delayed-15', note: `${provider} note`,
+      ...over,
+    });
+    const first = {
+      cache: { entries: 12, byKind: { quote: 12 }, flights: 0 },
+      providers: [
+        source('eastmoney', 'Eastmoney', { consecutiveErrors: 4, cooldownMs: 240_000, lastError: 'network: fetch failed' }),
+        source('yahoo', 'Yahoo Finance (public)', { ok: false, lastSuccessAt: null, consecutiveErrors: 6, cooldownMs: 300_000, lastError: 'network: fetch failed' }),
+        source('tencent', 'Tencent'),
+        // The tablet's real edge: a keyed source with no key configured has
+        // nothing waiting to clear, so it must not offer the escape hatch.
+        source('hithink', 'Hithink API', { ok: false, lastSuccessAt: null, lastError: 'HITHINK_FINANCE_API_KEY not configured', consecutiveErrors: 0, cooldownMs: 0 }),
+      ],
+      universe: { size: 100, featured: 5, heatmapPools: [] },
+      demoMode: false,
+      configuration: { finnhubConfigured: false, hithinkConfigured: false, publicFeedsEnabled: true },
+      hub: { connectedAt: at, pollingIntervalMs: 5000, subscribed: 4, lastRefreshAt: at, lastErrorAt: null, lastError: null, clients: 1 },
+      calendarVersion: 'test',
+      dbPath: ':memory:',
+      recentEvents: [],
+      generatedAt: at,
+    };
+    let retried = false;
+    await page.route((url) => url.pathname === '/api/status', async (route) => {
+      if (route.request().method() === 'POST') {
+        retried = true;
+        await route.fulfill({ json: { ok: true, provider: 'eastmoney', gates: 2, hosts: 1 } });
+        return;
+      }
+      const payload = retried
+        ? { ...first, generatedAt: Date.now(), providers: first.providers.map((p) => (p.provider === 'eastmoney' ? { ...p, cooldownMs: 0, consecutiveErrors: 0, lastError: null } : p)) }
+        : first;
+      await route.fulfill({ json: payload });
+    });
+    await page.goto('/settings');
+    const coolingRows = page.getByText(/cooling down, \d+s left/);
+    await expect(coolingRows).toHaveCount(2, { timeout: 30_000 });
+
+    // The countdown moves while the payload is unchanged: a stale 240 would
+    // sit there forever.
+    await expect(page.getByText(/cooling down, 23[0-9]s left/)).toBeVisible({ timeout: 15_000 });
+
+    // Only the sources that are waiting get a way out; Tencent has none, and
+    // neither has a source that was never configured with a key.
+    await expect(page.getByRole('button', { name: 'Retry now' })).toHaveCount(2);
+    await expect(page.locator('div.divide-y > div').filter({ hasText: 'Hithink API' }).getByRole('button', { name: 'Retry now' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Retry now' }).first().click();
+    await expect(page.getByText('Eastmoney: backoff cleared, retrying now')).toBeVisible();
+    await expect(coolingRows).toHaveCount(1);
+  });
 });
 
 test.describe('heatmap, portfolio, alerts, news', () => {
@@ -225,6 +299,8 @@ test.describe('heatmap, portfolio, alerts, news', () => {
     await expect(page.getByRole('link', { name: 'Rates By Exchange Rate API' })).toBeVisible();
 
     await page.locator('[data-testid="portfolio-table"]').getByRole('button', { name: /Remove holding/i }).first().click();
+    // Removing a holding cannot be undone, so it asks first.
+    await page.getByRole('dialog').getByRole('button', { name: /Remove holding/i }).click();
     await expect(page.locator('[data-testid="portfolio-table"] tbody tr').filter({ hasText: 'AAPL' })).toHaveCount(0);
   });
 
@@ -246,6 +322,7 @@ test.describe('heatmap, portfolio, alerts, news', () => {
     await expect(page.locator('[data-testid="alert-event"]')).toBeVisible({ timeout: 90_000 });
 
     await page.getByRole('button', { name: /Delete alert/i }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /Delete alert/i }).click();
     await expect(page.locator('[data-testid="alert-row"]')).toHaveCount(0);
   });
 

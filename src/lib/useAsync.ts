@@ -4,6 +4,8 @@ import { useCallback,useEffect,useRef,useState } from 'react';
 export interface AsyncState<T> {
   data: T | null;
   error: string | null;
+  /** HTTP status when the thrown error was an ApiError (null otherwise). */
+  status: number | null;
   loading: boolean;
   reload: () => void;
 }
@@ -16,7 +18,7 @@ export interface AsyncState<T> {
  *  - `reload()` wired to a Retry button, because rate-limited feeds recover
  */
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], opts: { keepData?: boolean } = {}): AsyncState<T> {
-  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; identity: unknown[] }>({ data: null, error: null, loading: true, identity: deps });
+  const [state, setState] = useState<{ data: T | null; error: string | null; status: number | null; loading: boolean; identity: unknown[] }>({ data: null, error: null, status: null, loading: true, identity: deps });
   const generation = useRef(0);
   const requestRef = useRef({ fn, identity: deps });
   useEffect(() => { requestRef.current = { fn, identity: deps }; });
@@ -27,16 +29,16 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], opts: { keepD
     const request = requestRef.current;
     setState((before) => ({
       data: keepData || sameIdentity(before.identity, request.identity) ? before.data : null,
-      error: null, loading: true, identity: request.identity,
+      error: null, status: null, loading: true, identity: request.identity,
     }));
     void (async () => {
       try {
         const value = await request.fn();
         if (my !== generation.current) return;
-        setState({ data: value, error: null, loading: false, identity: request.identity });
+        setState({ data: value, error: null, status: null, loading: false, identity: request.identity });
       } catch (e) {
         if (my !== generation.current) return;
-        setState((before) => ({ ...before, data: keepData ? before.data : null, error: String((e as Error)?.message ?? e), loading: false }));
+        setState((before) => ({ ...before, data: keepData ? before.data : null, error: String((e as Error)?.message ?? e), status: (e as { status?: number | null })?.status ?? null, loading: false }));
       }
     })();
   }, [keepData]);
@@ -59,6 +61,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], opts: { keepD
   return {
     data: current || keepData ? state.data : null,
     error: current ? state.error : null,
+    status: current ? state.status : null,
     loading: current ? state.loading : true,
     reload: run,
   };

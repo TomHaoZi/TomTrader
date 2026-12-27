@@ -25,7 +25,11 @@ it('a stalled optional metadata source cannot block the quote/detail page and du
     expect(response.status).toBe(200);
     expect(body.instrument.id).toBe(id);
     expect(body.snapshot.quote.last).toBeGreaterThan(0);
-    expect(body.metadata).toBeNull();
+    // vc46 contract change: a stalled profile no longer means an empty panel —
+    // the QUOTE already proves market cap/previous close, so the stale path
+    // returns that honest subset (still never blocking on the vendor).
+    expect(body.metadata?.previousClose ?? body.metadata?.marketCap).not.toBeNull();
+    expect(body.metadata.description).toBeNull(); // nothing invented beyond the quote
     expect(body.metadataIssue).toBe('refreshing');
     await getMetadata(id, { mode: 'stale' });
     expect(spy).toHaveBeenCalledTimes(1);

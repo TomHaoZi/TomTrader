@@ -114,6 +114,8 @@ export interface SessionSegment {
   closeAt: number;
   /** True when the exchange is running a shortened day. */
   earlyClose: boolean;
+  /** True when the day starts late (B3 Ash Wednesday 13:00). */
+  lateOpen: boolean;
   reason: string | null;
   reasonZh: string | null;
 }
@@ -163,10 +165,32 @@ export function planDay(exchange: ExchangeCode, date: string): DayPlan {
     openAt: utcFromLocalDate(info.timezone, date, s.openMin),
     closeAt: utcFromLocalDate(info.timezone, date, s.closeMin),
     earlyClose: false,
+    lateOpen: false,
     reason: null,
     reasonZh: null,
   }));
 
+  // B3 shifts its equity close with NEW YORK daylight saving (B3 circulars
+  // of Oct 2026, verified against two sources 2026-12-22): continuous dealing
+  // ends 17:55 BRT while NY sits on UTC-5 and 16:55 BRT while NY is on UTC-4,
+  // each followed by the 5-minute closing call (auction, not a trading
+  // minute — not modelled). Brazil itself has had no DST since 2019, so only
+  // the NY offset is queried — per TRADING DAY, no hardcoded dates.
+  if (exchange === 'BVMF') {
+    const probe = utcFromLocalDate(info.timezone, date, 17 * 60);
+    const closeMin = zonedOffsetMinutes('America/New_York', probe) === -240 ? 16 * 60 + 55 : 17 * 60 + 55;
+    const lastIdx = segments.length - 1;
+    segments = segments.map((seg, i) => (i === lastIdx ? { ...seg, closeAt: utcFromLocalDate(info.timezone, date, closeMin) } : seg));
+  }
+  if (early?.openMin !== undefined) {
+    // Late-open half day: push the day's first trade to `openMin`. A morning
+    // session that ends before that minute is cancelled outright.
+    const [ey, em, ed] = date.split('-').map(Number);
+    const newOpen = utcFromZoned(info.timezone, ey, em, ed, early.openMin);
+    const first = segments[0];
+    if (first && newOpen >= first.closeAt) segments = segments.slice(1);
+    else if (first) segments = segments.map((seg, i) => (i === 0 ? { ...seg, openAt: newOpen, lateOpen: true, reason: early.name, reasonZh: early.nameZh } : seg));
+  }
   if (early) {
     // Apply the shortened close to the last segment of the day.
     const last = segments[segments.length - 1];
@@ -187,16 +211,60 @@ export function planDay(exchange: ExchangeCode, date: string): DayPlan {
   return { date, segments, closure: 'none', reason: null, reasonZh: null, lowConfidence };
 }
 
+/**
+ * UTC offset in MINUTES for a zone at an instant (negative = west of UTC).
+ * `longOffset` is stable across Node/Android-V8 Intl builds.
+ */
+function zonedOffsetMinutes(timezone: string, atMs: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longOffset' }).formatToParts(new Date(atMs));
+  const value = parts.find((x) => x.type === 'timeZoneName')?.value ?? 'GMT+00:00';
+  const m = /^GMT([+-])(\d{2}):(\d{2})$/.exec(value);
+  if (!m) return 0;
+  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+}
+
 /* ---------------------------------------------------------------------------
  * Status
  * ------------------------------------------------------------------------- */
 
 const MAX_HORIZON_DAYS = 20;
 
+/**
+ * Pre/post windows for a venue-day — the single definition the STATUS walk
+ * and the CLOCK LANES share. The auction follows a late-open day (B3 Ash
+ * Wednesday matches 12:45–13:00, not 09:45), and early-close days cut their
+ * after-hours short per venue rule.
+ */
+export function extendedWindows(exchange: ExchangeCode, date: string, precomputed?: { closure: string; segments: SessionSegment[] }): { openAt: number; closeAt: number; kind: 'pre' | 'after' }[] {
+  const info = EXCHANGES[exchange];
+  if (!info?.supportsExtendedHours) return [];
+  const plan = precomputed ?? planDay(exchange, date);
+  if (plan.closure !== 'none' || plan.segments.length === 0) return [];
+  const first = info.sessions[0];
+  const lastSession = info.sessions[info.sessions.length - 1];
+  const firstOpen = plan.segments[0].openAt;
+  const lateDay = plan.segments.some((seg) => seg.lateOpen);
+  const preOpen = lateDay ? firstOpen - 15 * 60_000 : utcFromLocalDate(info.timezone, date, first.preOpenMin ?? first.openMin);
+  const lastClose = plan.segments[plan.segments.length - 1].closeAt;
+  const afterEnd =
+    lastSession.afterCloseMin !== undefined
+      ? utcFromLocalDate(info.timezone, date, plan.segments.some((s) => s.earlyClose) ? (exchange === 'HKEX' ? 12 * 60 + 10 : 17 * 60) : lastSession.afterCloseMin)
+      // B3's closing call runs five minutes after the continuous session ends
+      // — 17:55–18:00 BRT while NY is on EST, 16:55–17:00 while on EDT (B3
+      // circular, cross-checked 2026-12-22). It hangs off the SAME NY-linked
+      // close the session model computes, so the band follows DST on its own.
+      : exchange === 'BVMF' ? lastClose + 5 * 60_000
+      : lastClose;
+  const out: { openAt: number; closeAt: number; kind: 'pre' | 'after' }[] = [];
+  if (preOpen < firstOpen) out.push({ openAt: preOpen, closeAt: firstOpen, kind: 'pre' });
+  if (afterEnd > lastClose) out.push({ openAt: lastClose, closeAt: afterEnd, kind: 'after' });
+  return out;
+}
+
 export function getMarketStatus(exchange: ExchangeCode, nowMs: number): MarketStatus {
   const info = EXCHANGES[exchange];
   const today = zoned(nowMs, info.timezone).date;
-  if (!calendarVerified(exchange, today) || CALENDARS[exchange].earlyCloses.some((d) => d.date === today && d.confidence === 'best-effort')) return { exchange, state: 'unavailable', nextOpenAt: null, nextCloseAt: null, nextEventLabel: null, isHalfDay: false, reason: 'Exchange calendar has not been verified for this market/year', sessionSource: 'fallback' };
+  if (!calendarVerified(exchange, today) || CALENDARS[exchange].earlyCloses.some((d) => d.date === today && d.confidence === 'best-effort')) return { exchange, state: 'unavailable', nextOpenAt: null, nextCloseAt: null, nextEventLabel: null, nextEventLabelZh: null, isHalfDay: false, reason: 'Exchange calendar has not been verified for this market/year', sessionSource: 'fallback' };
 
   // Walk back one local day: a session that is still running may have started
   // "yesterday" in UTC terms (e.g. Sydney on a Monday when New York is Sunday).
@@ -221,8 +289,8 @@ export function getMarketStatus(exchange: ExchangeCode, nowMs: number): MarketSt
           state: 'open',
           nextOpenAt: next.nextOpenAt,
           nextCloseAt: next.nextCloseAt,
-          nextEventLabel: next.nextLabel,
-          isHalfDay: seg.earlyClose,
+          nextEventLabel: next.nextLabel, nextEventLabelZh: next.nextLabelZh,
+          isHalfDay: seg.earlyClose || seg.lateOpen,
           reason: seg.reason ?? null,
           sessionSource: 'calendar',
         };
@@ -233,19 +301,10 @@ export function getMarketStatus(exchange: ExchangeCode, nowMs: number): MarketSt
   // Extended hours (US and HK auctions; never on a day the exchange is closed).
   if (info.supportsExtendedHours) {
     for (const date of candidates) {
-      const plan = planDay(exchange, date);
-      if (plan.closure !== 'none' || plan.segments.length === 0) continue;
-      const first = info.sessions[0];
-      const lastSession = info.sessions[info.sessions.length - 1];
-      const preOpen = utcFromLocalDate(info.timezone, date, first.preOpenMin ?? first.openMin);
-      const firstOpen = plan.segments[0].openAt;
-      const lastClose = plan.segments[plan.segments.length - 1].closeAt;
-      const afterEnd =
-        lastSession.afterCloseMin !== undefined
-          ? utcFromLocalDate(info.timezone, date, plan.segments.some((s) => s.earlyClose) ? (exchange === 'HKEX' ? 12 * 60 + 10 : 17 * 60) : lastSession.afterCloseMin)
-          : lastClose;
-      if (nowMs >= preOpen && nowMs < firstOpen) return finish('pre-market', exchange, nowMs, today);
-      if (nowMs >= lastClose && nowMs < afterEnd) return finish('after-hours', exchange, nowMs, today);
+      for (const win of extendedWindows(exchange, date)) {
+        if (win.kind === 'pre' && nowMs >= win.openAt && nowMs < win.closeAt) return finish('pre-market', exchange, nowMs, today);
+        if (win.kind === 'after' && nowMs >= win.openAt && nowMs < win.closeAt) return finish('after-hours', exchange, nowMs, today);
+      }
     }
   }
 
@@ -266,8 +325,8 @@ export function getMarketStatus(exchange: ExchangeCode, nowMs: number): MarketSt
           state: 'closed',
           nextOpenAt: next.nextOpenAt,
           nextCloseAt: next.nextCloseAt,
-          nextEventLabel: next.nextLabel,
-          isHalfDay: plan.segments.some((s) => s.earlyClose),
+          nextEventLabel: next.nextLabel, nextEventLabelZh: next.nextLabelZh,
+          isHalfDay: plan.segments.some((s) => s.earlyClose || s.lateOpen),
           reason: 'Midday session break',
           sessionSource: 'calendar',
         };
@@ -293,14 +352,23 @@ export function getMarketStatus(exchange: ExchangeCode, nowMs: number): MarketSt
     reasonZh = '周末';
   }
 
+  // A late-open half day waits UNDER its own explanation, not yesterday's
+  // holiday (B3's Ash Wednesday read 'Carnival' until 13:00 before this).
+  const lateSeg = todaysPlan.closure === 'none' ? todaysPlan.segments.find((seg) => seg.lateOpen) : undefined;
+  if (lateSeg && state === 'closed' && nowMs < lateSeg.openAt) {
+    reason = lateSeg.reason;
+    reasonZh = lateSeg.reasonZh;
+  }
+  const halfToday = todaysPlan.closure === 'none' && todaysPlan.segments.some((seg) => seg.earlyClose || seg.lateOpen);
+
   const next = upcomingBoundaries(exchange, nowMs, today);
   return {
     exchange,
     state,
     nextOpenAt: next.nextOpenAt,
     nextCloseAt: next.nextCloseAt,
-    nextEventLabel: next.nextLabel,
-    isHalfDay: false,
+    nextEventLabel: next.nextLabel, nextEventLabelZh: next.nextLabelZh,
+    isHalfDay: halfToday,
     reason: reason ?? reasonZh ?? null,
     sessionSource: 'calendar',
   };
@@ -313,7 +381,7 @@ function finish(state: MarketState, exchange: ExchangeCode, nowMs: number, today
     state,
     nextOpenAt: next.nextOpenAt,
     nextCloseAt: next.nextCloseAt,
-    nextEventLabel: next.nextLabel,
+    nextEventLabel: next.nextLabel, nextEventLabelZh: next.nextLabelZh,
     isHalfDay: false,
     reason: null,
     sessionSource: 'calendar',
@@ -324,6 +392,7 @@ interface Boundaries {
   nextOpenAt: number | null;
   nextCloseAt: number | null;
   nextLabel: string | null;
+  nextLabelZh: string | null;
 }
 
 /** Next segment open / close after `now`, scanning forward across local days. */
@@ -360,7 +429,8 @@ export function upcomingBoundaries(exchange: ExchangeCode, nowMs: number, fromLo
       nextOpenDate === localDay ? 'today' : nextOpenDate === addDaysToLocalDate(localDay, 1) ? 'tomorrow' : nextOpenDate;
   }
 
-  return { nextOpenAt, nextCloseAt, nextLabel };
+  const nextLabelZh = nextLabel === 'today' ? '今日' : nextLabel === 'tomorrow' ? '明日' : nextLabel;
+  return { nextOpenAt, nextCloseAt, nextLabel, nextLabelZh };
 }
 
 /** Minutes until a timestamp, null when there is none. */
